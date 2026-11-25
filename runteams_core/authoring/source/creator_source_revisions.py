@@ -5,6 +5,7 @@ invisible; retries use the original operation identity and exact input.
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from functools import lru_cache
 import hashlib
 import os
 from pathlib import Path
@@ -62,11 +63,40 @@ class Revisions:
             raise ValueError('源码修订记录无效。')
         return head['revision']
 
+    @staticmethod
+    def _head_stamp(path):
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1024:
+            raise ValueError('源码修订记录无效。')
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+    @classmethod
+    @lru_cache(maxsize=256)
+    def _display_head(cls, root, identity, stamp):
+        revision = cls._read_head(root, identity)
+        # Only memoize a revision read from a stable head. A concurrent save
+        # is handled by the normal reader and leaves no entry under this stamp.
+        if stamp != cls._head_stamp(root / 'head.json'):
+            raise SourceConflict('源码修订记录已变化。')
+        return revision
+
     @classmethod
     def display_fingerprint(cls, store, identity):
         """Detect a different head or replaced display inputs, including a library restore."""
         root = store._directory(identity)
-        head = cls._read_head(root, identity)
+        if os.name == 'posix':
+            try:
+                stamp = cls._head_stamp(root / 'head.json')
+            except FileNotFoundError:
+                head = identity
+            else:
+                try:
+                    head = cls._display_head(root, identity, stamp)
+                except (FileNotFoundError, SourceConflict):
+                    head = cls._read_head(root, identity)
+        else:
+            # Windows ctime does not track in-place metadata changes.
+            head = cls._read_head(root, identity)
         paths = [root / 'draft.json']
         directory = root
         if head != identity:
