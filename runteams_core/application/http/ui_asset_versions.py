@@ -9,6 +9,8 @@ from urllib.parse import parse_qs, urlsplit
 # Consume whole inline scripts and comments so examples inside them stay literal.
 _TAG = re.compile(rb'<!--.*?-->|(<script\b[^>]*>)(.*?</script\s*>)|(<link\b[^>]*>)', re.S | re.I)
 _URL = re.compile(rb' (?:src|href)="(/[-a-zA-Z0-9_./]+\.(?:js|css))(?:\?v=[^"&#\s]*)?"')
+_RICH_BUILD_ASSET = re.compile(r'/rich-document/dist/assets/[\w-]+-[A-Za-z0-9_-]{8}\.(?:js|css)', re.ASCII)
+_IMMUTABLE = 'private, max-age=31536000, immutable'
 
 
 @lru_cache(maxsize=4)
@@ -38,8 +40,13 @@ def version_assets(html, versions):
 
 def static_cache_control(url, content_type, body):
     if content_type.split(';', 1)[0] in ('text/javascript', 'application/javascript', 'text/css'):
-        version = parse_qs(urlsplit(url).query).get('v', [])
+        target = urlsplit(url)
+        # Vite names these chunks by content. The publisher retains older chunks
+        # for open tabs and rejects different bytes at an existing name.
+        if not target.query and _RICH_BUILD_ASSET.fullmatch(target.path):
+            return _IMMUTABLE
+        version = parse_qs(target.query).get('v', [])
         if len(version) == 1 and re.fullmatch(r'[a-f0-9]{64}', version[0]):
             if version[0] == sha256(body).hexdigest():
-                return 'private, max-age=31536000, immutable'
+                return _IMMUTABLE
     return 'no-store'
