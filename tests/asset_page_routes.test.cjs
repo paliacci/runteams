@@ -3,14 +3,30 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-test('employee and pipeline links identify their objects on cold load and after loading chat IDs', () => {
+function createRoutes() {
   const host = {
     location: {origin: 'http://localhost'},
     RunTeamsPageRouteContract: JSON.parse(fs.readFileSync('contracts/page-routes.json')),
     RunTeamsHost: {routes: {preview: () => null, resolve: () => null}},
   };
   vm.runInNewContext(fs.readFileSync('web/ui/page-routes.js', 'utf8'), {window: host, URL});
-  const routes = host.RunTeamsRoutes;
+  return host.RunTeamsRoutes;
+}
+
+test('design system theme resolves before and after the page index is available', () => {
+  const routes = createRoutes();
+  for (const indexed of [false, true]) {
+    if (indexed) routes.install({version: 1, items: []}, 'workspace');
+    for (const [search, theme] of [['', 'system'], ['?theme=dark', 'dark'], ['?theme=light', 'light'], ['?theme=unsupported', 'system']]) {
+      const route = routes.resolve('/design-system' + search);
+      assert.equal(route.kind, 'design-system');
+      assert.equal(route.theme, theme);
+    }
+  }
+});
+
+test('employee and pipeline links identify their objects on cold load and after loading chat IDs', () => {
+  const routes = createRoutes();
   const id = '4a7v9bn2';
   const employee = '/employees/' + id, pipeline = '/pipelines/' + id;
   const owners = ['', employee, pipeline];

@@ -120,10 +120,15 @@ function chatOwner(params){
  if(params.pipeline)return '/pipelines/'+params.pipeline;
  return '';
 }
+function designSystemRoute(query){
+ const theme=query.get('theme');
+ return {kind:'design-system',theme:['light','dark'].includes(theme)?theme:'system'};
+}
 function preview(value){
  const target=url(unmount(value)),found=match(target.pathname,'public');if(!found||invalidChatQuery(found,target))return {kind:'invalid'};
  const kind=found.route.kind,q=target.searchParams;
  const contributed=global.RunTeamsHost.routes.preview(found,target);if(contributed!==null)return contributed;
+ if(kind==='design-system')return designSystemRoute(q);
  if(kind==='chat')return {kind,ownerPath:chatOwner(found.params),pending:true};
  if(kind==='employee-work')return {kind,pageId:found.params.employeePage};
  if(kind==='source-pipeline')return {kind,pageId:found.params.pipeline};
@@ -151,7 +156,7 @@ function resolve(value){
   return {kind:'docs',documentId:Number(p.document)||0,anchor:decodeURIComponent(target.hash.slice(1)),...(revisionId?{revisionId}:{})};
  }
  const contributed=global.RunTeamsHost.routes.resolve(found,target);if(contributed!==null)return contributed;
- if(kind==='design-system')return {kind,theme:['light','dark','system'].includes(q.get('theme'))?q.get('theme'):'system'};
+ if(kind==='design-system')return designSystemRoute(q);
  return {kind};
 }
 function install(value,nextScope){
