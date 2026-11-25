@@ -1131,6 +1131,9 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
         base["status"] = "disabled"
         base["read_states"] = dict.fromkeys(base["read_states"], "skipped")
         return base
+    if refresh:
+        from runteams_core.agents.environment.cli_discovery import retry_missing
+        retry_missing(channel.get("provider"))
     try:
         executable = model_channels.resolve_channel_executable(channel)
     except Exception as exc:

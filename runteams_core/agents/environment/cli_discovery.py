@@ -29,6 +29,7 @@ _DISPLAY_PATHS = {}
 _LOCKS = {provider: threading.RLock() for provider in _PROVIDERS}
 _CACHE_SECONDS = 30
 _MISSING_SECONDS = 15
+_INTERACTIVE_RETRY_SECONDS = 120
 _DISCOVERY_SECONDS = 8
 _COMMAND_SECONDS = 2
 
@@ -161,7 +162,7 @@ def _command(argv, env, timeout, cwd=None):
         return subprocess.CompletedProcess(argv, process.returncode, text, '')
 
 
-def _login_shell(deadline):
+def _login_shell(deadline, *, interactive=True):
     if os.name == 'nt' or time.monotonic() >= deadline:
         return {}, []
     try:
@@ -172,7 +173,7 @@ def _login_shell(deadline):
         marker = '__RUNTEAMS_' + uuid.uuid4().hex + '__'
         command = ("printf '\\n{m}\\n'; command -v codex; printf '\\n{m}\\n'; "
                    "command -v claude; printf '\\n{m}\\n%s\\n{m}\\n' \"$PATH\"").format(m=marker)
-        result = _command([shell, '-ilc', command], os.environ.copy(),
+        result = _command([shell, '-ilc' if interactive else '-lc', command], os.environ.copy(),
                           min(2, max(.05, deadline - time.monotonic())), str(Path.home()))
         fields = result.stdout.split(marker)
         if len(fields) != 5:
@@ -268,6 +269,15 @@ def cached_display_executable(provider, explicit=''):
     return ''
 
 
+def retry_missing(provider):
+    """An explicit connection or inventory check retries every discovery source."""
+    if provider in _PROVIDERS:
+        with _LOCKS[provider]:
+            key = _cache_key(provider)
+            if not (_CACHE.get(key) or {}).get('path'):
+                _CACHE.pop(key, None)
+
+
 def resolve(provider, explicit='', refresh=False):
     if provider not in _PROVIDERS:
         raise ValueError('Unsupported Agent CLI')
@@ -276,10 +286,12 @@ def resolve(provider, explicit='', refresh=False):
     with _LOCKS[provider]:
         configured = str(explicit or os.environ.get(override, '')).strip()
         cached = _CACHE.get(key)
+        interactive_retry = 0
         if cached and not cached.get('path'):
-            if not configured and not refresh and time.monotonic() - cached['checked'] < _MISSING_SECONDS:
-                if not any(os.path.isfile(path) for path in cached['searched']):
+            if not configured and not refresh and not any(os.path.isfile(path) for path in cached['searched']):
+                if time.monotonic() - cached['checked'] < _MISSING_SECONDS:
                     raise DiscoveryError(cached['message'], status='missing')
+                interactive_retry = cached.get('interactive_retry', 0)
             cached = None
         if cached and not refresh and (not configured or _absolute(configured) == cached['path']):
             env = execution_env(provider, cached['path'], os.environ)
@@ -340,7 +352,15 @@ def resolve(provider, explicit='', refresh=False):
                     if found:
                         return found
         # Recover the user's selected version-manager CLI before examining other versions.
-        commands, shell_path = _login_shell(deadline)
+        # If interactive startup returned no search environment on a confirmed
+        # miss, try a plain login shell on subsequent scans. This still reads
+        # current paths and checks new installations during the retry interval.
+        if time.monotonic() < interactive_retry:
+            commands, shell_path = _login_shell(deadline, interactive=False)
+        else:
+            commands, shell_path = _login_shell(deadline)
+            interactive_retry = (time.monotonic() + _INTERACTIVE_RETRY_SECONDS
+                                 if not commands and not shell_path else 0)
         found = attempt(commands.get(binary), shell_path)
         if found:
             return found
@@ -353,5 +373,6 @@ def resolve(provider, explicit='', refresh=False):
         if time.monotonic() >= deadline:
             raise DiscoveryError(f'{label} 自动检测超时，请稍后重新连接。')
         message = f'未检测到可用的 {label} 运行程序。请确认已安装，然后重新连接。'
-        _CACHE[key] = {'checked': time.monotonic(), 'searched': {path for path, _ in seen}, 'message': message}
+        _CACHE[key] = {'checked': time.monotonic(), 'searched': {path for path, _ in seen},
+                       'message': message, 'interactive_retry': interactive_retry}
         raise DiscoveryError(message, status='missing')

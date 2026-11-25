@@ -985,6 +985,7 @@ def public_channel(channel, with_status=False, *, account_summary=True):
     info = provider_info(item.get("provider"))
     item["provider_label"] = info["label"]
     if with_status:
+        cli_discovery.retry_missing(item.get("provider"))
         # An explicit check can verify a disabled CLI without connecting it.
         item["probe"] = (probe(item, account_summary=account_summary) if item.get("enabled", 1)
                          else probe({**item, "enabled": True}, installation_only=True))
