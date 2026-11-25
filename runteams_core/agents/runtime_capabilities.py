@@ -1088,7 +1088,19 @@ def _diagnostics(data):
     return result
 
 
-def inventory(channel, refresh=False, workspace_root="", status_only=False, *, menu_only=False, tools_only=False, installed_only=False):
+def _inventory_mcp(channel, executable, env, workspace_root):
+    if channel.get("provider") != "codex":
+        return _read_claude_mcp(executable, env, workspace_root or None)
+    args = [executable, "mcp", "list", "--json"]
+    data, result = (_run_json(args, env, 12, workspace_root) if workspace_root else _run_json(args, env, 12))
+    if result is not None and result.returncode:
+        return None
+    if isinstance(data, list) or isinstance(data, dict) and "servers" in data:
+        return data
+    return None
+
+
+def inventory(channel, refresh=False, workspace_root="", status_only=False, *, menu_only=False, tools_only=False, installed_only=False, defer_mcp=False):
     """返回脱敏、可序列化的 Channel 能力清单。"""
     base = {"schema_version": SCHEMA_VERSION, "provider": channel.get("provider"),
             "checked_at": int(time.time()), "status": "missing", "runtime": {},
@@ -1111,10 +1123,21 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
     workspace_root = workspace_root if os.path.isdir(workspace_root) else ""
     profile = _cache_key(channel, executable, workspace_root)
     tools_only = tools_only or installed_only
-    key = profile + ("installed" if installed_only else "tools" if tools_only else "menu" if menu_only else status_only,)
+    defer_mcp = installed_only and defer_mcp and not refresh
+    key = profile + ("installed-assets" if defer_mcp else "installed" if installed_only else "tools" if tools_only else "menu" if menu_only else status_only,)
     with _CACHE_LOCK:
         cached = _CACHE.get(key)
         previous = cached[1] if cached and tools_only else None
+        assets = None
+        if installed_only and not refresh:
+            full = _CACHE.get(profile + ("installed",))
+            if full and time.monotonic() - full[0] < _CACHE_TTL:
+                cached = full
+            elif not defer_mcp:
+                assets = _CACHE.get(profile + ("installed-assets",))
+                if assets and time.monotonic() - assets[0] >= _CACHE_TTL:
+                    assets = None
+
         if menu_only:
             cached = max((entry for entry in (cached, _CACHE.get(profile + (False,))) if entry),
                          default=None, key=lambda entry: entry[0])
@@ -1142,39 +1165,45 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
     if cached:
         return {**json.loads(json.dumps(cached[1])), "runtime": base["runtime"]}
     env = model_channels._probe_env(channel)
-    def channel_json(argv, timeout):
-        if workspace_root:
-            return _run_json(argv, env, timeout, workspace_root)
-        return _run_json(argv, env, timeout)
-    def valid_json(args, timeout, key):
-        if key != "plugins":
-            data, result = channel_json(args, timeout)
-        elif tools_only and channel.get("provider") == "codex":
-            data, result = _read_tools_plugin_json(channel, executable, env, timeout,
+    if assets:
+        # Complete the same verified inventory without extending its original TTL.
+        result = {**json.loads(json.dumps(assets[1])), "runtime": base["runtime"]}
+        data = _inventory_mcp(channel, executable, env, workspace_root)
+        result["read_states"]["mcp_servers"] = "ready" if data is not None else "error"
+        result["mcp_servers"] = _mcp_records(data)
+        if data is not None:
+            with _CACHE_LOCK:
+                if _CACHE.get(profile + ("installed-assets",)) is assets:
+                    _CACHE[key] = (assets[0], json.loads(json.dumps(result)))
+        return result
+
+    def read_plugins():
+        if tools_only and codex:
+            data, result = _read_tools_plugin_json(channel, executable, env, 15,
                                                    workspace_root or None, refresh, previous, installed_only=installed_only)
         else:
             options = {"installed_only": True} if installed_only else {}
-            data, result = _read_plugin_json(channel, executable, env, timeout, workspace_root or None, **options)
+            data, result = _read_plugin_json(channel, executable, env, 15, workspace_root or None, **options)
         valid = (isinstance(data, list) or isinstance(data, dict) and
-                 any(field in data for field in (("installed", "plugins", "available") if key == "plugins" else ("servers",))))
+                 any(field in data for field in ("installed", "plugins", "available")))
         if result is not None and result.returncode != 0:
             valid = False
-        base["read_states"][key] = (data.get("_read_state", "ready") if isinstance(data, dict) else "ready") if valid else "error"
+        base["read_states"]["plugins"] = (data.get("_read_state", "ready") if isinstance(data, dict) else "ready") if valid else "error"
         return data if valid else None
     codex = channel.get("provider") == "codex"
-    plugin_args = [executable, "plugin", "list"] + (["--available", "--json"] if codex else ["--json", "--available"])
     mcp_data = doctor_data = None
     if menu_only:
-        plugin_data = valid_json(plugin_args, 15, "plugins")
+        plugin_data = read_plugins()
     else:
         with ThreadPoolExecutor(max_workers=3) as pool:
-            plugin_read = pool.submit(valid_json, plugin_args, 15, "plugins")
-            mcp_read = (pool.submit(valid_json, [executable, "mcp", "list", "--json"], 12, "mcp_servers")
-                        if codex else pool.submit(_read_claude_mcp, executable, env, workspace_root or None))
+            plugin_read = pool.submit(read_plugins)
+            mcp_read = None if defer_mcp else pool.submit(_inventory_mcp, channel, executable, env, workspace_root)
             # Optional CLI diagnostics must not hold the extension list for 15s.
             doctor_read = pool.submit(_run_json, [executable, "doctor", "--json"], env, 3) if codex and not tools_only else None
             plugin_data = plugin_read.result()
-            mcp_data = mcp_read.result()
+            mcp_data = mcp_read.result() if mcp_read else None
+            if defer_mcp:
+                base["read_states"]["mcp_servers"] = "deferred"
             doctor_data = doctor_read.result()[0] if doctor_read else None
     if installed_only and isinstance(plugin_data, dict):
         plugin_data = {**plugin_data, "available": []}
@@ -1195,7 +1224,10 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
     if codex and not menu_only:
         base["diagnostics"] = _diagnostics(doctor_data)
     with _CACHE_LOCK:
-        if not tools_only or all(state == "ready" for state in base["read_states"].values()):
+        if refresh and installed_only:
+            _CACHE.pop(profile + ("installed-assets",), None)
+        if not tools_only or all(state == "ready" or (defer_mcp and section == "mcp_servers" and state == "deferred")
+                                 for section, state in base["read_states"].items()):
             _CACHE[key] = (time.monotonic(), json.loads(json.dumps(base)))
         else:
             _CACHE.pop(key, None)
@@ -1310,7 +1342,7 @@ def _status_rank(value):
     return {"blocked": 3, "warning": 2, "ready": 1}.get(value, 0)
 
 
-def environment_summary(channels, refresh=False, workspace_root="", status_only=False, *, menu_only=False, tools_only=False, installed_only=False):
+def environment_summary(channels, refresh=False, workspace_root="", status_only=False, *, menu_only=False, tools_only=False, installed_only=False, defer_mcp=False):
     """Aggregate channel-owned assets without reading employee-domain records."""
     channels = list(channels or [])
     found = {}
@@ -1321,6 +1353,8 @@ def environment_summary(channels, refresh=False, workspace_root="", status_only=
                 options["tools_only"] = True
             if installed_only:
                 options["installed_only"] = True
+                if defer_mcp:
+                    options["defer_mcp"] = True
             jobs = {pool.submit(inventory, channel, refresh, workspace_root, **options): channel for channel in channels}
             for job in as_completed(jobs):
                 channel = jobs[job]

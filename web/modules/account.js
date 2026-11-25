@@ -538,7 +538,7 @@ function accountToolsStatus(){
 }
 function accountToolsNotice(){
  const {loading,error,failed}=accountToolsStatus(),env=S.settingsExtensions;
- if(loading)return env?`<div class="settings-tools-notice" role="status">${toolsCopy('inventoryRefreshing','正在刷新工具清单…')}</div>`:'';
+ if(loading)return env&&!(accountToolsKey()==='mcp_servers'&&accountToolsMcpDeferred(env))?`<div class="settings-tools-notice" role="status">${toolsCopy('inventoryRefreshing','正在刷新工具清单…')}</div>`:'';
  if(error||failed){
   const [key,copy]=error?(env?.[accountToolsKey()]?.length?['inventoryStale','清单未更新，仍显示上次读取的内容。']:['inventoryFailed','暂时无法读取工具清单。']):['inventoryPartial','部分来源暂时无法读取。请重新读取后再管理。'];
   return `<div class="settings-tools-notice settings-inline-error" role="alert">${toolsCopy(key,copy)}<button type="button" class="btn" data-tools-list-retry${toolsAttrs('reload')} onclick="accountToolsReload(this)">重新读取</button></div>`;
@@ -546,9 +546,12 @@ function accountToolsNotice(){
  if(env?.channels?.some(channel=>!channel.ready))return `<div class="settings-tools-notice">${toolsCopy('channelsUnavailable','部分模型渠道暂不可用。相关工具状态待确认。')}<button class="btn"${toolsAttrs('checkChannels')} onclick="openSettingsPage(&quot;channels&quot;)">检查模型渠道</button></div>`;
  return '';
 }
+function accountToolsMcpDeferred(env){
+ return env?.channels?.some(row=>row.read_states?.mcp_servers==='deferred');
+}
 function accountToolsTabs(){
  const view=accountToolsView(),env=S.settingsExtensions;
- return accountToolsCategories().map(([key,label])=>`<button type="button" id="toolsTab_${key}" role="tab" aria-selected="${view.tab===key}" aria-controls="settingsToolsList" tabindex="${view.tab===key?'0':'-1'}" onclick="accountToolsSelect('${key}')" onkeydown="accountToolsTabKey(event,'${key}')">${toolsCopy(key,label)}${env?`<small>${(env[key]||[]).length}</small>`:''}</button>`).join('');
+ return accountToolsCategories().map(([key,label])=>`<button type="button" id="toolsTab_${key}" role="tab" aria-selected="${view.tab===key}" aria-controls="settingsToolsList" tabindex="${view.tab===key?'0':'-1'}" onclick="accountToolsSelect('${key}')" onkeydown="accountToolsTabKey(event,'${key}')">${toolsCopy(key,label)}${env&&!(key==='mcp_servers'&&accountToolsMcpDeferred(env))?`<small>${(env[key]||[]).length}</small>`:''}</button>`).join('');
 }
 function accountToolsIcon(item,key){
  const parent=key==='skills'&&(S.settingsExtensions?.plugins||[]).find(row=>String(row.channel_id)===String(item.channel_id)&&row.id===item.plugin_id),url=item.icon_url||parent?.icon_url||'';
@@ -561,7 +564,7 @@ function accountToolsSkeleton(key){
 }
 function accountToolsList(){
  const view=accountToolsView(),key=accountToolsKey(),env=S.settingsExtensions,{loading,error,failed}=accountToolsStatus();
- if(!env)return loading?accountToolsSkeleton(key):'';
+ if(!env||key==='mcp_servers'&&accountToolsMcpDeferred(env))return loading?accountToolsSkeleton(key):'';
  const rows=accountToolsRows(),query=String(view.queries[key]||'').trim();
  if(!rows.length){
   if(error||failed||loading&&S.settingsExtensionsConfirmedScope!==S.settingsExtensionsScope)return '';
@@ -582,7 +585,7 @@ function accountToolsSettings(){
  const browse=view.catalog?`<button class="btn"${toolsAttrs('installedPlugins')} onclick="accountToolsCatalog(false)">返回已安装</button>`:key==='mcp_servers'?`<button class="btn" onclick="accountMcpTestOpen()">${toolsCopy('mcpTests','连接与测试')}</button>`:RunTeamsHost.settings.localToolImport?`<button class="btn"${toolsAttrs('browse')} onclick="accountToolsBrowseFolder(this)">浏览文件夹</button>`:'';
  return `<div class="settings-tools" data-tools-view="${view.catalog?'catalog':view.tab}"><div class="settings-tools-heading">${settingsPageHead(title,view.catalog?toolsCopy('catalogHint','来自已连接 Agent 的可用插件'):'')}<div class="settings-tools-heading-actions">${browse}<button type="button" id="settingsToolsAdd" class="btn pri" data-menu-trigger="primary" aria-haspopup="menu" onclick="accountToolsAddMenu(this)">${toolsCopy('add','添加')} ${ICON('chev')}</button></div></div><div class="settings-tools-toolbar">${view.catalog?`<span class="settings-tools-catalog-label"${toolsAttrs('availablePlugins')}>可用插件</span>`:`<div class="settings-tools-tabs" role="tablist" aria-label="工具分类"${toolsAttrs('categories',null,'-aria-label')}>${accountToolsTabs()}</div>`}<label class="settings-tools-search rt-search-field rt-search-field--compact">${ICON('search')}<input id="settingsToolsSearch" type="search" value="${esc(query)}" placeholder="${search}" aria-label="${search}"${toolsAttrs(searchKey,null,'-placeholder')}${toolsAttrs(searchKey,null,'-aria-label')} oninput="accountToolsSearch(this.value)" onkeydown="if(event.key==='Escape'&&!event.isComposing){event.stopPropagation();accountToolsClearSearch()}"></label></div><div id="settingsToolsNotice">${accountToolsNotice()}</div><div id="settingsToolsList" role="tabpanel" aria-busy="${S.settingsExtensionsState==='loading'}" ${view.catalog?`aria-label="插件目录"${toolsAttrs('catalog',null,'-aria-label')}`:`aria-labelledby="toolsTab_${view.tab}"`}>${accountToolsList()}</div></div>`;
 }
-function accountToolsSelect(key){if(!accountToolsCategories().some(row=>row[0]===key))return;const view=accountToolsView(),wasCatalog=view.catalog;view.tab=key;view.catalog=false;view.detail=null;view.limit=50;if(wasCatalog)accountReadSettingsExtensions();accountSettingsPaint();document.getElementById('settingsPanel').scrollTop=0;document.getElementById('toolsTab_'+key)?.focus({preventScroll:true});}
+function accountToolsSelect(key){if(!accountToolsCategories().some(row=>row[0]===key))return;const view=accountToolsView(),wasCatalog=view.catalog;view.tab=key;view.catalog=false;view.detail=null;view.limit=50;if(wasCatalog||key==='mcp_servers')accountReadSettingsExtensions();accountSettingsPaint();document.getElementById('settingsPanel').scrollTop=0;document.getElementById('toolsTab_'+key)?.focus({preventScroll:true});}
 function accountToolsTabKey(event,key){if(event.isComposing||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const keys=accountToolsCategories().map(row=>row[0]),index=keys.indexOf(key);accountToolsSelect(keys[event.key==='Home'?0:event.key==='End'?keys.length-1:(index+(event.key==='ArrowRight'?1:-1)+keys.length)%keys.length]);}
 function accountToolsCatalog(show){const view=accountToolsView();view.catalog=show;view.detail=null;view.limit=50;accountReadSettingsExtensions();accountSettingsPaint();document.getElementById('settingsPanel').scrollTop=0;document.getElementById('settingsToolsSearch')?.focus({preventScroll:true});}
 function accountToolsSearch(value){const view=accountToolsView();view.queries[accountToolsKey()]=String(value);view.limit=50;const list=document.getElementById('settingsToolsList');if(list)list.innerHTML=accountToolsList();}
@@ -754,8 +757,11 @@ async function accountToolsReload(button){
 }
 async function accountReadSettingsExtensions(force=false){
  const context=settingsContext(),mutation=S.channelMutationVersion||0,selection=environmentConnectedChannelIds().join(','),catalog=S.settingsToolsView?.context===context&&S.settingsToolsView?.catalog===true;
- const scopeKey=()=>JSON.stringify([modelChannelData().identity('extensions'),catalog]);
- const scope=scopeKey();
+ const scopeKey=deferred=>JSON.stringify([modelChannelData().identity('extensions'),catalog,deferred]);
+ const fullScope=scopeKey(false);
+ const deferMcp=!force&&!catalog&&S.settingsToolsView?.tab!=='mcp_servers'&&
+  S.settingsExtensionsConfirmedScope!==fullScope&&S.settingsExtensionsRead?.scope!==fullScope;
+ const scope=scopeKey(deferMcp);
  const pending=S.settingsExtensionsRead;
  if(pending?.scope===scope){
   if(!force||pending.force)return pending.promise;
@@ -765,7 +771,7 @@ async function accountReadSettingsExtensions(force=false){
  }
  if(!force&&S.settingsExtensionsScope===scope&&['ready','error'].includes(S.settingsExtensionsState))return S.settingsExtensionsState==='ready';
  const read={context,mutation,selection,scope,force};S.settingsExtensionsRead=read;S.settingsExtensionsScope=scope;S.settingsExtensions=accountFilterSettingsExtensions(S.settingsExtensions,selection);S.settingsExtensionsState='loading';accountSettingsPaint();
- read.promise=(async()=>{try{const result=await modelChannelData().extensions(force,{settings:true,catalog});if(!result){if(S.settingsExtensionsRead===read){S.settingsExtensionsState='error';S.settingsExtensionsScope='';}return false;}if(context!==settingsContext()||S.settingsExtensionsRead!==read)return false;if(result.error)throw Error(result.error);if(read.mutation!==(S.channelMutationVersion||0))throw Error('渠道已改变，请重新读取');const confirmedSelection=environmentConnectedChannelIds().join(',');S.settingsExtensions=accountMergeSettingsExtensions(accountFilterSettingsExtensions(result,confirmedSelection),S.settingsExtensions);S.settingsExtensionsScope=scopeKey();S.settingsExtensionsState='ready';S.settingsExtensionsConfirmedScope=S.settingsExtensionsScope;return true;}catch(error){if(context===settingsContext()&&S.settingsExtensionsRead===read)S.settingsExtensionsState='error';return false;}finally{if(S.settingsExtensionsRead===read)S.settingsExtensionsRead=null;if(context===settingsContext())accountSettingsPaint();}})();return read.promise;
+ read.promise=(async()=>{try{const result=await modelChannelData().extensions(force,{settings:true,catalog,deferMcp});if(!result){if(S.settingsExtensionsRead===read){S.settingsExtensionsState='error';S.settingsExtensionsScope='';}return false;}if(context!==settingsContext()||S.settingsExtensionsRead!==read)return false;if(result.error)throw Error(result.error);if(read.mutation!==(S.channelMutationVersion||0))throw Error('渠道已改变，请重新读取');const confirmedSelection=environmentConnectedChannelIds().join(',');S.settingsExtensions=accountMergeSettingsExtensions(accountFilterSettingsExtensions(result,confirmedSelection),S.settingsExtensions);S.settingsExtensionsScope=scopeKey(deferMcp&&result.channels?.some(row=>row.read_states?.mcp_servers==='deferred')===true);S.settingsExtensionsState='ready';S.settingsExtensionsConfirmedScope=S.settingsExtensionsScope;return true;}catch(error){if(context===settingsContext()&&S.settingsExtensionsRead===read)S.settingsExtensionsState='error';return false;}finally{if(S.settingsExtensionsRead===read)S.settingsExtensionsRead=null;if(context===settingsContext())accountSettingsPaint();}})();return read.promise;
 }
 function accountExtensionShellArgument(value){return "'"+String(value).replaceAll("'","'\"'\"'")+"'";}
 function accountSettingsExtensionCommands(item,key){
