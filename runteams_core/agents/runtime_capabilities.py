@@ -1150,6 +1150,7 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
         cached = _CACHE.get(key)
         previous = cached[1] if cached and tools_only else None
         assets = None
+        in_flight_mcp = _MCP_PENDING.get(profile) if installed_only and not refresh else None
         if installed_only and not refresh:
             full = _CACHE.get(profile + ("installed",))
             if full and time.monotonic() - full[0] < _CACHE_TTL:
@@ -1223,11 +1224,13 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
     else:
         with ThreadPoolExecutor(max_workers=3) as pool:
             plugin_read = pool.submit(read_plugins)
-            mcp_read = None if defer_mcp else pool.submit(_inventory_mcp, channel, executable, env, workspace_root)
+            mcp_read = in_flight_mcp
+            if not defer_mcp and mcp_read is None:
+                mcp_read = pool.submit(_inventory_mcp, channel, executable, env, workspace_root)
             # Optional CLI diagnostics must not hold the extension list for 15s.
             doctor_read = pool.submit(_run_json, [executable, "doctor", "--json"], env, 3) if codex and not tools_only else None
             plugin_data = plugin_read.result()
-            mcp_data = mcp_read.result() if mcp_read else None
+            mcp_data = mcp_read.result() if mcp_read and not defer_mcp else None
             if defer_mcp:
                 base["read_states"]["mcp_servers"] = "deferred"
             doctor_data = doctor_read.result()[0] if doctor_read else None
@@ -1355,6 +1358,7 @@ def install_plugin(channel, plugin_id, timeout=180):
             raise RuntimeError(detail)
         with _CACHE_LOCK:
             _CACHE.clear()
+            _MCP_PENDING.clear()
             _PLUGIN_DEPENDENCIES.clear()
             _PLUGIN_LISTS.clear()
         after = inventory(channel, refresh=True)
