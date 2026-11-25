@@ -418,51 +418,81 @@ def finish(core, identifier, status, reason='', *, summary='', visit=None):
     return state
 
 
-def documents(core,reference,workflow_id=None):
+def _document_reader(core, workflow_ids):
+    """Read the selected workflows' artifacts and legacy release ownership once."""
     from runteams_core.employees.employee_binding import related_references
-    reference=checked_reference(reference);owners=related_references(reference)
-    rows=[];seen=set()
+    from runteams_core.employees.employee_references import matching_references
+
+    statement = ('SELECT a.*,r.employee_release_id,r.workflow_run_id AS run_workflow_id '
+                 'FROM artifacts a LEFT JOIN employee_runs r ON r.id=a.employee_run_id '
+                 'WHERE a.trashed_at IS NULL')
+    parameters = ()
+    if workflow_ids is not None:
+        ids = 'SELECT value FROM json_each(?1)'
+        statement += (f" AND (json_extract(a.meta_json,'$.workflow_id') IN ({ids}) "
+                      f"OR json_extract(a.meta_json,'$.workflow_run_id') IN ({ids}) "
+                      f"OR r.workflow_run_id IN ({ids}))")
+        parameters = (json.dumps(workflow_ids),)
     with core.repository.connect() as connection:
-        # A task drawer needs only that work's artifacts. Filtering before
-        # fetching also avoids resolving every unrelated artifact file through
-        # the scoped storage adapter. Keep the owner/precedence checks below.
-        statement='SELECT a.*,r.employee_release_id,r.workflow_run_id AS run_workflow_id FROM artifacts a LEFT JOIN employee_runs r ON r.id=a.employee_run_id WHERE a.trashed_at IS NULL'
-        parameters=()
-        if workflow_id is not None:
-            statement+=" AND (json_extract(a.meta_json,'$.workflow_id')=? OR json_extract(a.meta_json,'$.workflow_run_id')=? OR r.workflow_run_id=?)"
-            parameters=(workflow_id,)*3
-        values=connection.execute(statement+' ORDER BY a.id DESC',parameters).fetchall()
-        releases=connection.execute('SELECT id,employee_id,source_ref_json FROM employee_releases').fetchall()
-    release_ids=set();asset_ids=set()
-    for release in releases:
-        native=json.loads(release['source_ref_json']).get('native_asset',{}).get('employee_reference')
-        if native and any(same(native,ref) for ref in owners):
-            release_ids.add(release['id']);asset_ids.add(release['employee_id'])
-    for row in values:
-        meta=json.loads(row['meta_json']);owner=meta.get('employee_reference')
-        belongs=any(same(owner,ref) for ref in owners) if owner else row['employee_release_id'] in release_ids or meta.get('source')=='employee_run' and meta.get('employee_id') in asset_ids
-        owning_work=meta.get('workflow_id') or meta.get('workflow_run_id') or row['run_workflow_id']
-        if not belongs or workflow_id is not None and owning_work!=workflow_id:continue
-        root=meta.get('revision_of') or row['id']
-        if root in seen:continue
-        seen.add(root);rows.append({**dict(row),'meta_json':meta,'size':meta.get('size'),
-            'purpose':meta.get('purpose'),'workflow_id':owning_work,'storage_scope':'device'})
-    return rows
+        values = connection.execute(statement + ' ORDER BY a.id DESC', parameters).fetchall()
+        releases = connection.execute('SELECT id,employee_id,source_ref_json FROM employee_releases').fetchall()
+
+    by_work = {}
+    for value in values:
+        meta = json.loads(value['meta_json'])
+        work = meta.get('workflow_id') or meta.get('workflow_run_id') or value['run_workflow_id']
+        group = work if workflow_ids is not None else None
+        by_work.setdefault(group, []).append({**dict(value), 'meta_json': meta, 'size': meta.get('size'),
+            'purpose': meta.get('purpose'), 'workflow_id': work, 'storage_scope': 'device'})
+    release_owners = [(row['id'], row['employee_id'],
+                       json.loads(row['source_ref_json']).get('native_asset', {}).get('employee_reference'))
+                      for row in releases]
+
+    def read(reference, workflow_id):
+        owners = related_references(checked_reference(reference))
+        with matching_references(owners) as matches:
+            release_ids = set()
+            asset_ids = set()
+            for release_id, employee_id, native in release_owners:
+                if native and matches(native):
+                    release_ids.add(release_id)
+                    asset_ids.add(employee_id)
+            result = []
+            seen = set()
+            for row in by_work.get(workflow_id, ()):
+                meta = row['meta_json']
+                owner = meta.get('employee_reference')
+                belongs = matches(owner) if owner else (row['employee_release_id'] in release_ids or
+                    meta.get('source') == 'employee_run' and meta.get('employee_id') in asset_ids)
+                root = meta.get('revision_of') or row['id']
+                if belongs and root not in seen:
+                    seen.add(root)
+                    result.append(row)
+            return result
+    return read
 
 
-def detail(core,identifier):
+def documents(core, reference, workflow_id=None):
+    reference = checked_reference(reference)
+    read = _document_reader(core, None if workflow_id is None else [workflow_id])
+    return read(reference, workflow_id)
+
+
+def detail(core, identifier, *, read_documents=None):
     with core.repository.connect() as connection:
         run=connection.execute('SELECT * FROM workflow_runs WHERE id=?',(identifier,)).fetchone()
         task=connection.execute('SELECT * FROM tasks WHERE id=?',(run['task_id'],)).fetchone()
         attempts=connection.execute('SELECT * FROM employee_runs WHERE workflow_run_id=? ORDER BY id DESC',(identifier,)).fetchall()
     frozen=json.loads(run['snapshot_json'])
     if frozen.get('schema')!=employee_work_contracts.SCHEMA:return core.workflow(identifier)
-    artifacts=documents(core,frozen['employee_reference'],identifier)
+    if read_documents is None:
+        read_documents = _document_reader(core, [identifier])
+    artifacts=read_documents(frozen['employee_reference'],identifier)
     owned={canonical_reference(frozen['employee_reference']):artifacts}
     if frozen.get('pipeline_work'):
         for attempt in attempts:
             reference=json.loads(attempt['input_json'])['employee_reference'];key=canonical_reference(reference)
-            if key not in owned:owned[key]=documents(core,reference,identifier)
+            if key not in owned:owned[key]=read_documents(reference,identifier)
         artifacts=list({item['id']:item for items in owned.values() for item in items}.values())
     decoded=[]
     for attempt in attempts:
@@ -488,10 +518,10 @@ def canonical_reference(reference):
     return json.dumps(reference,sort_keys=True,separators=(',',':'))
 
 
-def delivery(core, job, reports):
+def delivery(core, job, reports, *, read_documents=None):
     from runteams_core.work.result_views import delivery_view, output_fields
     from runteams_core.work.work_reports import apply_to_delivery
-    work=detail(core,job['id']);attempts=[]
+    work=detail(core,job['id'],read_documents=read_documents);attempts=[]
     for run in work['employee_runs']:
         output=run['output_json'];attempts.append({**run,'employee_name':run.get('employee_name',work['snapshot_json']['employee']['name']),
             'summary':output.get('summary',''),'issues':output.get('issues',[]),
@@ -511,18 +541,29 @@ def delivery(core, job, reports):
 
 
 def results(core,reference,workflow_id=None):
-    from runteams_core.work.result_views import delivery_view, output_fields
-    jobs=catalog(reference,core=core,limit=500);deliveries=[]
-    from runteams_core.work.work_reports import catalog as report_catalog, apply_to_delivery
-    report_groups={}
+    with core.repository.read_snapshot():
+        return _results(core, reference, workflow_id)
+
+
+def _results(core, reference, workflow_id):
+    from runteams_core.work.work_reports import catalog as report_catalog, standalone_results
+
+    jobs = catalog(reference, core=core, limit=500)
+    if workflow_id is not None:
+        jobs = [job for job in jobs if job['id'] == workflow_id]
+    sdk_ids = [job['id'] for job in jobs if snapshot(core, job['id']) is not None]
+    read_documents = _document_reader(core, sdk_ids) if sdk_ids else None
+    sdk_ids = set(sdk_ids)
     reports = report_catalog(core)
-    for report in reports:report_groups.setdefault(report['binding'].get('workflow_id'),[]).append(report)
+    report_groups = {}
+    for report in reports:
+        report_groups.setdefault(report['binding'].get('workflow_id'), []).append(report)
+    deliveries = []
     for job in jobs:
-        if workflow_id is not None and job['id']!=workflow_id:continue
-        if snapshot(core,job['id']) is None:
-            deliveries.extend(core.contextual_results(workflow_id=job['id'])['results']);continue
-        deliveries.append(delivery(core,job,report_groups.get(job['id'],[])))
-    from runteams_core.work.work_reports import standalone_results
+        if job['id'] in sdk_ids:
+            deliveries.append(delivery(core, job, report_groups.get(job['id'], []), read_documents=read_documents))
+        else:
+            deliveries.extend(core.contextual_results(workflow_id=job['id'])['results'])
     deliveries.extend(standalone_results(reports,reference))
     deliveries.sort(key=lambda item:item['updated_at'],reverse=True)
     return {'schema':'runteams.result-view/v1','scope':{'employee_reference':checked_reference(reference)},'results':deliveries}
