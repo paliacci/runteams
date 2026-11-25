@@ -107,12 +107,15 @@ def dispatch(runtime,method,path,data):
         raise ValueError('资料选择请求无效。')
     core=runtime.work_core()
     if path in {'/api/device/work/results','/api/device/work/files'} and method=='GET':
-        if set(data)!={'employee_reference'}:raise ValueError('请选择原员工。')
+        overview = path.endswith('/results') and data.get('view') == 'overview'
+        if set(data) != ({'employee_reference', 'view'} if overview else {'employee_reference'}):
+            raise ValueError('请选择原员工。')
         from runteams_core.employees.employee_references import checked_reference
         from runteams_core.employees.employee_chat_work import results, documents
         ref=checked_reference(json.loads(data['employee_reference']))
         result=results(core,ref) if path.endswith('results') else {'files':documents(core,ref)}
-        return {**result,'storage_scope':'device','device_page_ids':core.page_ids()}
+        links = core.overview_page_ids(result['results']) if overview else core.page_ids()
+        return {**result,'storage_scope':'device','device_page_ids':links}
     match=re.fullmatch(r'/api/(?:core|device/work)/workflows/([1-9][0-9]*)(?:/(cancel|retry))?',path)
     if match:
         from runteams_core.employees.employee_chat_work import snapshot

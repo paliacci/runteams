@@ -14,6 +14,24 @@ class SourceWorkService:
                 workflows.add(row['workflow_id'])
         return self.page_ids(workflow_ids=workflows, artifact_ids=artifacts)
 
+    def overview_page_ids(self, results):
+        """Include links for the activity and deliveries shown in this overview."""
+        workflows, artifacts = set(), set()
+        for result in results:
+            if result.get('workflow_id'):
+                workflows.add(result['workflow_id'])
+            documents = (result.get('report_document'), result.get('delivery_document'))
+            for document in documents:
+                if document:
+                    artifacts.add(document['id'])
+            for contribution in result.get('contributions') or []:
+                for file in contribution.get('artifacts') or []:
+                    artifacts.add(file['id'])
+                    root = (file.get('meta_json') or {}).get('revision_of')
+                    if root:
+                        artifacts.add(int(root))
+        return self.page_ids(workflow_ids=workflows, artifact_ids=artifacts)
+
     def page_ids(self, *, workflow_ids=None, artifact_ids=None):
         """Public work identities grant no asset or platform access."""
         all_resources = workflow_ids is None and artifact_ids is None

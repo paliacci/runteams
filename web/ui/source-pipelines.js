@@ -600,25 +600,17 @@
    await accountRead;if(S.accountSessionError||!RunTeamsHost.session.ready(S))throw Error(S.accountSessionError||'请先登录。');
    S.deviceSessionActor=String(RunTeamsHost.session.actor(S));S.workspaceWindows=loadWorkspaceWindows();S.conversationPanelDrafts=loadConversationPanelDrafts();
    S.booting=false;S.bootError=null;S.workspaceStartup=null;restoreModelCatalogDisplay();if(RunTeamsRoutes.preview(location.href).kind==='source-pipeline'){const target=new URL(location.href);for(const name of [...target.searchParams.keys()])if(!['results','delivery'].includes(name))target.searchParams.delete(name);await setAppUrl(target.pathname+target.search,true);}
-   const kind=RunTeamsRoutes.preview(location.href).kind,board=kind==='source-pipeline',creating=kind==='source-pipeline-new',token=scope();
+   const kind=RunTeamsRoutes.preview(location.href).kind,board=kind==='source-pipeline',token=scope();
    const visibleEmployees=board&&!S.railCollapsed&&S.railNavTab==='bots';
-   if(board||creating){
-    const routeRead=applyAppRoute({initial:true});
-    if(visibleEmployees)void refreshCoreTeam({localFirst:true}).catch(()=>{});
-    await routeRead;
-    if(token!==scope())return;
-   }
+   const routeRead=applyAppRoute({initial:true});
+   if(visibleEmployees)void refreshCoreTeam({localFirst:true}).catch(()=>{});
+   await routeRead;
+   if(token!==scope())return;
    void Promise.allSettled([accountSettingsReadPreferences(),modelChannelData().configuration(true)]).then(results=>{
     if(token!==scope())return;const reply=results[1].status==='fulfilled'?results[1].value:null;
     if(reply&&!reply.error){S.channels=reply.channels||[];S.providerCatalog=reply.providers||[];if(reply.catalog?.channels){S.modelCatalog=reply.catalog.channels;S.modelCatalogReady=true;}}
     render();
    });
-   if(!board&&!creating){
-    // openPage resolves the employee and their own conversation from the directory.
-    // Keep this foreground read ahead of the unrelated sidebar lists.
-    await applyAppRoute({initial:true});
-    if(token!==scope())return;
-   }
    void refreshDeviceDirectory({readPriority:'background'}).catch(()=>{});
    // The device directory owns chats. A direct board read still needs sidebar rows.
    void refreshWorkspaceNavigation({chats:false,employees:!visibleEmployees&&(kind!=='employee-work'||!S.coreTeamLoaded),pipelines:!board||!catalogState().ready,readPriority:'background'}).catch(()=>{});

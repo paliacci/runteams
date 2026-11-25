@@ -258,7 +258,7 @@ const RunTeamsEnvironment = (() => {
   selectDetailWorkspace({type:'employee-overview',id:panel.id});render();
  }
  function scopeUrl(scope){
-  if(scope.employee_reference)return '/api/device/work/results?employee_reference='+encodeURIComponent(JSON.stringify(scope.employee_reference));
+  if(scope.employee_reference)return '/api/device/work/results?view=overview&employee_reference='+encodeURIComponent(JSON.stringify(scope.employee_reference));
   return '/api/core/results?employee_id='+encodeURIComponent(scope.employee_id);
  }
  async function load(selection=S.sel){
