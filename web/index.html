@@ -4384,7 +4384,10 @@ async function loadDocumentReader(doc,openSequence=_documentOpenSequence,preload
     if(!S.docReader||openSequence!==_documentOpenSequence||Number(S.docReader.doc.id)!==Number(doc.id))return;
     S.docReader.status="error";S.docReader.error=error.message||"请稍后重试";
   }
-  if(S.docReader?.status==="ready")loadDocumentRevisions(S.docReader.doc,openSequence);
+  // The rich reader fetches history when its drawer opens. Historical views also
+  // need the latest revision to offer the return-to-current action.
+  if(state.status==="ready"&&(S.docVersionsOpen||state.revisionId||state.doc.is_current_revision===false||
+      !RunTeamsRichDocuments.supported(state.doc)))loadDocumentRevisions(state.doc,openSequence);
   // Metadata can select a read-only Markdown preview or an error instead of
   // the content surface. Mount it before updating its content.
   if(docKind(doc)==="markdown"||(typeof RunTeamsRichDocuments!=="undefined"&&RunTeamsRichDocuments.supported(S.docReader?.doc)))render();
