@@ -1292,7 +1292,8 @@ async function applyAppRoute(options={}){
   if(route.kind==="docs"){
     S.docsMode="documents";
     if(route.documentId){
-      await openDocumentReaderById(route.documentId,{route:false,preserveStack:false,anchor:route.anchor||"",revisionId:route.revisionId,isCurrent:routeCurrent});
+      const detail=!route.revisionId&&options.localDocument?.id===route.documentId?options.localDocument.detail:null;
+      await openDocumentReaderById(route.documentId,{route:false,preserveStack:false,anchor:route.anchor||"",revisionId:route.revisionId,isCurrent:routeCurrent,detail});
     }else{
       await openDocs({route:false,folder:query.get('folder')||''});
     }
@@ -3086,7 +3087,8 @@ async function openDocumentReaderById(id,options={}){
   const token=beginPageTransition("正在打开文档…");
   const current=()=>requestCurrent()&&pageTransitionCurrent(token);
   try{
-    let doc=revisionId?null:docsById(numericId),detail=null;
+    let detail=options.detail||null;
+    let doc=detail||(revisionId?null:docsById(numericId));
     if(!doc){
       const rootPath=`/api/core/documents/${numericId}`;
       const deviceRoot=deviceWorkPath(rootPath)!==rootPath;
