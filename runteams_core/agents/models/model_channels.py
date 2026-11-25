@@ -902,13 +902,15 @@ def login_command(channel):
     return prefix + " ".join(shlex.quote(x) for x in args)
 
 
-def public_channel(channel, with_status=False):
+def public_channel(channel, with_status=False, *, account_summary=True):
     item = dict(channel)
     info = provider_info(item.get("provider"))
     item["provider_label"] = info["label"]
     if with_status:
         # An explicit check can verify a disabled CLI without connecting it.
-        item["probe"] = (probe(item) if item.get("enabled", 1)
+        item["probe"] = (probe(item, account_summary=account_summary) if item.get("enabled", 1)
                          else probe({**item, "enabled": True}, installation_only=True))
+        if not account_summary and item.get("provider") == "codex" and item["probe"].get("status") == "ready":
+            item["probe"]["account_summary_pending"] = True
     item["login_command"] = login_command(item)
     return item

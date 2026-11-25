@@ -885,11 +885,31 @@ function accountChannelMenu(event,id){
  event.preventDefault();event.stopPropagation();const channel=S.channels.find(row=>Number(row.id)===Number(id)),anchor=event.currentTarget;
  if(!channel||anchor.disabled||channel.probe?.status==='missing')return;
  const connected=accountChannelConnected(channel),identity=accountChannelIdentity(channel),context=settingsContext(),current=()=>context===settingsContext()&&S.channels.includes(channel);
+ const needsSummary=connected&&channel.probe?.account_summary_pending;
  const items=[];
- if(connected){if(identity.email||identity.plan){items.push({head:true,account:true,label:identity.email,plan:identity.plan},{divider:true});}items.push({label:'断开连接',labelKey:'modelChannel.disconnect',icon:'unlink',danger:true,fn:()=>{if(current()&&channel.enabled)removeChannel(id);}});}
+ if(connected){if(needsSummary||identity.email||identity.plan){items.push({head:true,account:true,label:needsSummary?RunTeamsLocale.t('modelChannel.accountReading',{},'正在读取账户…'):identity.email,plan:identity.plan},{divider:true});}items.push({label:'断开连接',labelKey:'modelChannel.disconnect',icon:'unlink',danger:true,fn:()=>{if(current()&&channel.enabled)removeChannel(id);}});}
  items.push({label:'更新 CLI',labelKey:'modelChannel.update',icon:'refresh',fn:()=>{if(current())accountSettingsChannelInstall(id,'update');}});
  openMenu(anchor,items,{variant:'channelAccount',align:'right'});
- const menu=document.getElementById('popmenu');if(menu?.classList.contains('channel-account-menu')){menu.dataset.channelId=String(channel.id);menu.dataset.identity=JSON.stringify([connected,identity]);const name=agentChannelLabel(channel);menu.setAttribute('aria-label',`“${name}”的更多操作`);menu.dataset.appI18nAriaLabel='modelChannel.more';menu.dataset.appI18nVars=JSON.stringify({name});(event.type==='keydown'?menu.querySelector('a[data-i]'):menu)?.focus({preventScroll:true});}
+ const menu=document.getElementById('popmenu');if(menu?.classList.contains('channel-account-menu')){menu.dataset.channelId=String(channel.id);menu.dataset.identity=JSON.stringify([connected,identity]);const name=agentChannelLabel(channel);menu.setAttribute('aria-label',`“${name}”的更多操作`);menu.dataset.appI18nAriaLabel='modelChannel.more';menu.dataset.appI18nVars=JSON.stringify({name});(event.type==='keydown'?menu.querySelector('a[data-i]'):menu)?.focus({preventScroll:true});
+  if(needsSummary)void readAccountSummary();
+ }
+ async function readAccountSummary(){
+  const probe=channel.probe,sequence=channel.changeSequence;
+  const stillOpen=()=>current()&&menu.isConnected&&channel.probe===probe&&channel.changeSequence===sequence;
+  try{
+   const result=await modelChannelData().probe(id);
+   if(!stillOpen())return;
+   if(!result?.channel?.probe||result.channel.probe.status==='error')throw Error();
+   RunTeamsModelChannels.applyChannel(S,channel,result.channel);
+   const updated=accountChannelIdentity(channel);
+   menu.dataset.identity=JSON.stringify([accountChannelConnected(channel),updated]);
+   if(!accountChannelConnected(channel)){closePop();renderChannels(false);return;}
+   menu.querySelector('.channel-menu-account').outerHTML=menuItemsMarkup([{account:true,label:updated.email,plan:updated.plan}]);
+   renderChannels(false);
+  }catch{
+   if(stillOpen())menu.querySelector('.channel-menu-email').textContent=RunTeamsLocale.t('modelChannel.accountUnavailable',{},'暂时无法读取账户');
+  }
+ }
 }
 
 /* module-function:accountChannelMenuKey */

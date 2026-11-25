@@ -192,7 +192,7 @@
   }
   function read(kind,path,options={},select=connectedIds){
    const context=contextSignature(state,getScope()),identity=kind==='usage'?context:signature(state,getScope()),selection=['extensions','resources','resource','capabilities'].includes(kind)?select(state).join(','):null,
-    key=JSON.stringify([kind,path,identity,selection]);
+    key=JSON.stringify([kind,path,identity,selection,options.body?.view]);
    if(flights.has(key))return flights.get(key);
    let statuses=readStatuses.get(state);if(!statuses){statuses=new Map();readStatuses.set(state,statuses);}
    const status=stamp({status:'loading',error:''});statuses.set(kind,status);
@@ -329,7 +329,8 @@
     void capabilityPage(id).catch(()=>{});
    },
    extensions,
-   probe:id=>read('probe:'+id,'/api/channel/'+Number(id)+'/probe',{method:'POST'}),
+   probe:(id,connectionOnly=false)=>read('probe:'+id,'/api/channel/'+Number(id)+'/probe',
+    connectionOnly?{method:'POST',body:{view:'connection'}}:{method:'POST'}),
    connect:id=>action('connect',id),disconnect:id=>action('remove',id),
   });
  }

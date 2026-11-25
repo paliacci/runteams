@@ -8525,12 +8525,12 @@ async function checkChannelLogin(id){
   if(current()&&(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list')))renderChannels(false);
  }
 }
-async function probeChannelLoginState(id){
+async function probeChannelLoginState(id,connectionOnly=false){
  const c=S.channels.find(x=>x.id===id);if(!c||c.loginProbeBusy||c.removing)return false;
  const sequence=c.changeSequence||0,context=workspaceAccountCacheToken(),current=()=>context===workspaceAccountCacheToken()&&S.channels.includes(c)&&(c.changeSequence||0)===sequence;
  const wasReady=RunTeamsModelChannels.nativeReady(c),wasPending=!!c.loginPending,wasConnecting=!!c.connecting;c.loginProbeBusy=true;c.loginStatusPending=true;if(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list'))renderChannels(false);
  try{
-  const r=await modelChannelData().probe(id);if(!r||!current())return false;
+  const r=await modelChannelData().probe(id,connectionOnly);if(!r||!current())return false;
   if(r.error||!r.channel||String(r.channel.id)!==String(id)||![true,false,0,1].includes(r.channel.enabled)||!r.channel.probe?.status||r.channel.probe.status==='error')throw Error('状态未能更新，请重新检测。');
   RunTeamsModelChannels.applyChannel(S,c,r.channel);c.loginStatusPending=false;c.statusReadError=false;c.operationError='';const ready=RunTeamsModelChannels.nativeReady(c);
   if(ready){c.connecting=false;c.loginPending=false;}else if(!c.enabled)c.loginPending=false;else if(!c.loginPending)c.connecting=false;
@@ -8547,7 +8547,7 @@ async function probeChannelLoginState(id){
  finally{c.loginStatusPending=false;c.loginProbeBusy=false;if(current()&&(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list')))renderChannels(false);}
 }
 function refreshPendingChannelLogins(){(S.channels||[]).filter(c=>c.loginPending).forEach(c=>probeChannelLoginState(c.id));}
-function refreshOpenChannelStatuses(){(S.channels||[]).filter(c=>c.enabled).forEach(c=>probeChannelLoginState(c.id));}
+function refreshOpenChannelStatuses(){(S.channels||[]).filter(c=>c.enabled).forEach(c=>probeChannelLoginState(c.id,c.provider==='codex'&&!c.loginPending&&!c.connecting));}
 async function pollChannelLogin(id){
   const c=S.channels.find(x=>x.id===id);if(!c)return;
   const sequence=c.changeSequence||0;
