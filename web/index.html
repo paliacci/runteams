@@ -489,11 +489,19 @@ async function refreshDeviceDirectory(options={}){
  const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken(),actor=S.localLibrary?.library_id||String(RunTeamsHost.session.actor(S)||'');
  const current=()=>(!options.isCurrent||options.isCurrent())&&generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken()&&!RunTeamsHost.session.workspace(S);
  if(!options.identityReady){
-  const query=options.publicChat?'?chat='+encodeURIComponent(options.publicChat):'';
-  const value=await api('/api/device/page-ids'+query);if(!current())return;
+  const query=new URLSearchParams();
+  if(options.publicChat)query.set('chat',options.publicChat);
+  if(options.sessionOwner!==undefined){query.set('view','conversation');query.set('owner',options.sessionOwner);}
+  const value=await api('/api/device/page-ids'+(query.size?'?'+query:''));if(!current())return;
   if(value.error||(S.localLibrary?value.library_id:value.account_id)!==actor)throw Error(value.error||'本机资料库身份不匹配。');
+  if(options.sessionOwner!==undefined&&(!value.session?.id||value.session.public_id!==options.publicChat||
+     value.session.storage_scope!=='device'||(value.session.owner_path||'')!==options.sessionOwner||
+     !value.items?.some(row=>row.resource==='chats'&&row.public_id===options.publicChat&&String(row.id)===String(value.session.id)&&row.owner_path===options.sessionOwner))){
+    throw Error('对话链接与当前资料库不匹配。');
+  }
   S.deviceSessionActor=actor;RunTeamsRoutes.installDevice(value.items,token);deviceChatRemember(value);
   deviceChatKnown(0);for(const row of value.items){if(row.resource==='chats')deviceChatKnown.ids.add(Number(row.id));else deviceChatKnown.workIds.add(row.resource+':'+row.id);}
+  if(options.sessionOwner!==undefined)return value.session;
  }
  if(options.identityOnly)return;
  await refreshChatDirectory(options);if(!current())return;
@@ -1303,7 +1311,7 @@ async function applyAppRoute(options={}){
     await openTrash({route:false});if(routeCurrent())await applyRailRouteState(rail,{focus:false,initial:initialRailHydration,workspaceSwitchToken:switchToken,routeCurrent});if(!routeCurrent())return;return;
   }
   if(route.kind==="chat"){
-    const session=await readConversationSession(route.id);
+    const session=options.deviceSession?.id===route.id?options.deviceSession:await readConversationSession(route.id);
     if(!routeCurrent())return;
     if(!session?.id||session.error)throw Error(session?.error||'这段对话已不存在');
     const owner=session.owner_path||'';
