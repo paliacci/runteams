@@ -1,8 +1,49 @@
 """Publish complete JSON records atomically on the destination filesystem."""
+from functools import lru_cache
 import json
 import os
+import stat
 from pathlib import Path
 import uuid
+
+
+def _stamp(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+class _MarkerChanged(ValueError):
+    pass
+
+
+def _read_marker(path, stamp, limit):
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
+    with os.fdopen(os.open(path, flags), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or _stamp(info) != stamp:
+            raise _MarkerChanged('本机身份文件已改变。')
+        data = stream.read(limit + 1)
+        if len(data) != info.st_size or _stamp(os.fstat(stream.fileno())) != stamp:
+            raise _MarkerChanged('本机身份文件已改变。')
+        return data
+
+
+_cached_marker = lru_cache(maxsize=64)(_read_marker)
+
+
+def read_identity_bytes(path, limit):
+    """Read a small identity record, observing replacements and in-place changes."""
+    for attempt in range(2):
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError('本机身份文件无效。')
+        # Windows ctime can be creation time. Bypass reuse on coarse timestamps too.
+        reusable = os.name == 'posix' and info.st_ctime_ns % 1_000_000_000 != 0
+        reader = _cached_marker if reusable else _read_marker
+        try:
+            return reader(path, _stamp(info), limit)
+        except _MarkerChanged:
+            if attempt:
+                raise
 
 
 def move(temporary, destination, *, replace=False):

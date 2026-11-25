@@ -5,7 +5,7 @@ import stat
 from pathlib import Path
 import uuid
 
-from runteams_core.foundation.durable_files import publish_json
+from runteams_core.foundation.durable_files import publish_json, read_identity_bytes
 from runteams_core.storage.storage_context import StorageBinding
 
 SCHEMA = 'runteams.local-library/1'
@@ -28,9 +28,7 @@ def private_directory(path):
 
 
 def _read(path):
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
-        raise ValueError('本机资料库身份无效。')
-    value = json.loads(path.read_text())
+    value = json.loads(read_identity_bytes(path, 4096).decode('utf-8'))
     if not isinstance(value, dict) or set(value) != {'schema', 'library_id'} or value['schema'] != SCHEMA:
         raise ValueError('本机资料库身份无效。')
     if not isinstance(value['library_id'], str) or str(uuid.UUID(value['library_id'])) != value['library_id']:

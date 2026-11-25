@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
-from runteams_core.foundation.durable_files import publish_json
+from runteams_core.foundation.durable_files import publish_json, read_identity_bytes
 import uuid
 
 SCHEMA='runteams.device-deployment/v1'
@@ -37,10 +37,11 @@ def _directory(base):
 
 
 def _read(path):
-    if path.is_symlink():raise ValueError('本机数据身份文件无效。')
-    if not path.exists():return None
-    if path.stat().st_size>8192:raise ValueError('本机数据身份文件无效。')
-    value=json.loads(path.read_text(encoding='utf-8'))
+    try:
+        raw = read_identity_bytes(path, 8192)
+    except FileNotFoundError:
+        return None
+    value=json.loads(raw.decode('utf-8'))
     if (set(value)!={'schema','deployment_id','account_id','storage_namespace','storage_service_url'}
             or value['schema']!=SCHEMA or not isinstance(value['account_id'],str) or not value['account_id']
             or not isinstance(value['storage_service_url'],str) or not value['storage_service_url']

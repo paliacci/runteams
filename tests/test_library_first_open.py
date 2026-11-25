@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
+import os
 import tempfile
 import unittest
 import uuid
@@ -26,6 +27,24 @@ class LibraryFirstOpenTests(unittest.TestCase):
                 ids = list(pool.map(lambda _: library_identity.identity(root, str(uuid.uuid4())), range(8)))
             self.assertEqual(len(set(ids)), 1)
             self.assertEqual(library_identity.identity(root, str(uuid.uuid4())), ids[0])
+
+    def test_marker_replacement_in_place_edit_and_removal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first, second = str(uuid.uuid4()), str(uuid.uuid4())
+            self.assertEqual(library_identity.identity(root, first), first)
+            path = root / library_identity.MARKER
+            before = path.stat()
+            path.write_text(path.read_text().replace(first, second))
+            os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+            self.assertEqual(library_identity.identity(root, first), second)
+            publish_json(path, {'schema': 'invalid', 'library_id': first}, replace=True)
+            with self.assertRaises(ValueError):
+                library_identity.identity(root, first)
+            path.unlink()
+            (root / library_identity.ORIGIN).write_text('{}')
+            with self.assertRaises(ValueError):
+                library_identity.identity(root, first)
 
     def test_failed_write_preserves_previous_record_and_allows_retry(self):
         with tempfile.TemporaryDirectory() as folder:

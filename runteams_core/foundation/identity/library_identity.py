@@ -14,9 +14,11 @@ STORES=('library-assets.sqlite3','interaction-settings.sqlite3','page-ids.sqlite
 def identity(root, initial):
     root=Path(root)
     if root.is_symlink():raise ValueError('资料库目录无效。')
-    root.mkdir(mode=0o700,parents=True,exist_ok=True)
     path=root/MARKER
-    if not path.exists() and not path.is_symlink():
+    try:
+        return _read(path)
+    except FileNotFoundError:
+        root.mkdir(mode=0o700,parents=True,exist_ok=True)
         if (root/ORIGIN).exists() or (root/ORIGIN).is_symlink():raise ValueError('接续资料库身份缺失，原文件已保留。')
         try:publish_json(path,{'schema':SCHEMA,'library_id':str(uuid.UUID(initial))})
         except FileExistsError:pass
