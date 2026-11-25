@@ -261,13 +261,27 @@ const RunTeamsEnvironment = (() => {
   if(scope.employee_reference)return '/api/device/work/results?view=overview&employee_reference='+encodeURIComponent(JSON.stringify(scope.employee_reference));
   return '/api/core/results?employee_id='+encodeURIComponent(scope.employee_id);
  }
- async function load(selection=S.sel){
+ function beginEmployeeActivity(entry,id){
+  if(!entry||RunTeamsHost.session.workspace(S)||!preferred('employee')||detailLink(new URL(location.href)))return;
+  const directory=RunTeamsEmployeeDirectory,recent=entry.conversation;
+  const key=directory.referenceKey(recent?.employee_reference);
+  if(!key||recent.storage_scope!=='device'||String(recent.id)!==String(id)||!directory.references(entry).some(ref=>directory.referenceKey(ref)===key))return;
+  const generation=_workspaceBusinessGeneration,account=workspaceAccountCacheToken();
+  const pending=api(scopeUrl({employee_reference:recent.employee_reference}),undefined,undefined,{readCurrent:true})
+   .catch(error=>({error:error.message||'工作动态暂时无法读取'}));
+  return ()=>{
+   if(!employee()||String(S.conversationPanel?.id)!==String(id)||generation!==_workspaceBusinessGeneration||account!==workspaceAccountCacheToken())return;
+   const scope=RunTeamsWorkRecords.scopeForPanel();
+   if(directory.referenceKey(scope?.employee_reference)===key&&!S.sel.overviewRecords)void load(S.sel,pending);
+  };
+ }
+ async function load(selection=S.sel,pending){
   if(!active()||S.sel!==selection||selection.overviewLoading)return;
   const workspace=RunTeamsSourcePipelines.current(),scope=workspace?null:RunTeamsWorkRecords.scopeForPanel();
   const revision=selection.overviewWorkRevision;
   selection.overviewLoading=true;selection.overviewError=false;
   try{
-   const data=workspace?await RunTeamsSourcePipelines.request('records',{reference:workspace.reference,overview:true}):scope?await api(scopeUrl(scope),undefined,undefined,{readCurrent:true}):{results:[]};
+   const data=workspace?await RunTeamsSourcePipelines.request('records',{reference:workspace.reference,overview:true}):scope?await (pending||api(scopeUrl(scope),undefined,undefined,{readCurrent:true})):{results:[]};
    if(S.sel===selection&&selection.overviewWorkRevision===revision)selection.overviewRecords=RunTeamsWorkRecords.readResults(data).results;
   }catch{if(S.sel===selection&&selection.overviewWorkRevision===revision)selection.overviewError=true;}
   finally{selection.overviewLoading=false;if(S.sel===selection)render();}
@@ -741,5 +755,5 @@ const RunTeamsEnvironment = (() => {
    configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel'),version,publication,
    modeControl:RunTeamsHost.assets.employeeVersionControl?.(panel,entry)||''});
  }
- window.RunTeamsAssetOverview={patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,sectionAction,loadingSection,textButton,labels,shell,employeeDrawer,back,backMarkup,openKnowledge,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,load};
+ window.RunTeamsAssetOverview={beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,sectionAction,loadingSection,textButton,labels,shell,employeeDrawer,back,backMarkup,openKnowledge,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,load};
 })();

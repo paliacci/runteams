@@ -19,7 +19,11 @@ def bind_storage(path, provider):
 
 def bound_storage(path):
     with _LOCK:
-        return _REGISTRY.get(str(Path(path).resolve()))
+        if not _REGISTRY:
+            return None
+    key = str(Path(path).resolve())
+    with _LOCK:
+        return _REGISTRY.get(key)
 
 
 def storage_for(path):
