@@ -141,7 +141,7 @@
  function forgetConversation(id){
   for(const row of current())if(String(row.conversation?.id)===String(id))delete row.conversation;
  }
- async function activate(key,{newSession=false,fromPage=false}={}){
+ async function activate(key,{newSession=false,fromPage=false,readHomeSession}={}){
   const entry=current().find(row=>row.key===key);if(!entry)throw Error('员工目录已变化，请重新打开');
   if(!fromPage&&!entry.source&&!newSession&&typeof workspaceEmployeeWindowIdentity==='function'){
    const identities=references(entry).map(referenceKey),existing=(S.workspaceWindows||[]).find(row=>identities.includes(workspaceEmployeeWindowIdentity(row.key)?.key));
@@ -166,7 +166,7 @@
    S.conversationPanel===pending.employeeOpen.panel&&S.surface===pending.employeeOpen.surface&&
    _routeSequence===pending.employeeOpen.routeSequence&&_detailOpenSequence===drawerSequence;
   const task=(async()=>{
-   if(!entry.source)return openBotConversation(entry.open.employee_id,{forceNew:newSession,workspaceSwitchToken:pending.token,openCurrent:ownsOpen,employeeKey:key,employeeHome:!newSession});
+   if(!entry.source)return openBotConversation(entry.open.employee_id,{forceNew:newSession,workspaceSwitchToken:pending.token,openCurrent:ownsOpen,employeeKey:key,employeeHome:!newSession,readHomeSession});
    const receiptScope=S.localLibrary?workspaceAccountCacheToken():RunTeamsHost.session.deviceScope(S);
    if(newSession&&!receiptScope)throw Error('员工所在工作区未就绪，请重新打开');
    const receiptKey='runteams.employee-session-open:'+receiptScope+':'+key;
@@ -425,14 +425,34 @@
  }
  const newSession=key=>activate(key,{newSession:true});
  const pageRoute=entry=>entry?.page_id?'/employees/'+entry.page_id:null;
+ // A saved window can start the read. The refreshed directory still selects the conversation.
+ function savedHomeSession(page,isCurrent){
+  if(RunTeamsHost.session.workspace(S))return;
+  const saved=S.workspaceWindows?.find(row=>row.route===page&&row.employeeReference?.schema==='runteams.business-reference/v1');
+  if(!saved)return;
+  const id=/^chat:([1-9][0-9]*)$/.exec(saved.key)?.[1],reference=referenceKey(saved.employeeReference);
+  if(!id||!reference||!Number.isSafeInteger(Number(id)))return;
+  const expected=token(),pending=readConversationSession(id).catch(()=>null);
+  const currentPage=()=>isCurrent()&&expected===token();
+  return async (selected,entry)=>{
+   if(!currentPage())throw Error('员工目录已变化，请重新打开');
+   if(String(selected)!==id||!references(entry).some(ref=>referenceKey(ref)===reference))return readConversationSession(selected);
+   const session=await pending;
+   if(!currentPage())throw Error('员工目录已变化，请重新打开');
+   if(String(session?.id)===id&&session.storage_scope==='device'&&session.subject_type==='employee'&&
+      session.kind==='general'&&session.owner_path===page&&referenceKey(panelReference(session))===reference)return session;
+   return readConversationSession(selected);
+  };
+ }
  async function openPage(id,isCurrent){
   const find=()=>current().find(row=>row.page_id===id);
+  const readHomeSession=!find()?savedHomeSession('/employees/'+id,isCurrent):undefined;
   if(!find())await refresh({localFirst:true});
   if(isCurrent()&&!find()&&!S.localLibrary)await refresh();
   if(!isCurrent())return;
   const entry=find();
   if(!entry)throw Error('这名员工不在当前工作区中。');
-  await activate(entry.key,{fromPage:true});
+  await activate(entry.key,{fromPage:true,readHomeSession});
  }
  const open=(key,options)=>activate(key,options);
  function settings(key){

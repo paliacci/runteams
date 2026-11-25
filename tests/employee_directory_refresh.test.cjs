@@ -179,3 +179,36 @@ test('first personal roster includes cloud employees before painting or revalida
   if (!checked) assert.equal(context.S.coreTeamError,'offline');
  }
 });
+
+test('employee home overlaps the saved read but opens the conversation selected by the live directory', async () => {
+ const page = '/employees/3example', ref = {schema:'runteams.business-reference/v1', resource:'employees',
+  id:51, deployment_id:'example', workspace_id:'one', data_epoch:'epoch'};
+ for (const scenario of ['match','new conversation','wrong owner','account changed']) {
+  let releaseDirectory, actor='one', opened;
+  const calls=[], selected=scenario==='new conversation'?53:52;
+  const entry={key:'worker',page_id:'3example',reference:ref,record:{name:'Employee'},work:{id:51},open:{employee_id:51}};
+  const host={S:{booting:true,workspaceWindows:[{key:'chat:52',route:page,employeeReference:ref}]},
+   _workspaceBusinessGeneration:1, workspaceAccountCacheToken:()=>actor,
+   RunTeamsHost:{session:{workspace:()=>false,actor:()=>actor}},
+   api:()=>new Promise(resolve=>{releaseDirectory=resolve;}),
+   readConversationSession:async id=>{
+    calls.push(String(id));return {id:Number(id),kind:'general',subject_type:'employee',storage_scope:'device',
+     context:{employee_reference:ref},owner_path:scenario==='wrong owner'&&calls.length===1?'/employees/other':page};
+   },
+   workspaceBeginEmployeeOpen:()=>({employeeOpen:{},token:1}),_detailOpenSequence:0,
+   openBotConversation:async (_,options)=>{
+    if(scenario==='account changed')actor='two';
+    opened=await options.readHomeSession(selected,entry);
+   },
+   deviceChatRemember(){}, addEventListener(){},
+  };
+  host.window=host;vm.runInNewContext(source,host);
+  const work=host.RunTeamsEmployeeDirectory.openPage('3example',()=>true);
+  assert.deepEqual(calls,['52']);assert.equal(opened,undefined);
+  releaseDirectory({schema:'runteams.employee-directory/v1',items:[entry],errors:{},activity:{chats:[],workflows:[]},catalog_refresh_in_ms:300000});
+  await work;
+  if(scenario==='account changed'){assert.equal(opened,undefined);}
+  else {assert.equal(opened.id,selected);assert.equal(opened.owner_path,page);}
+  assert.deepEqual(calls,scenario==='new conversation'?['52','53']:scenario==='wrong owner'?['52','52']:['52']);
+ }
+});
