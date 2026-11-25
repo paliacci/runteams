@@ -166,6 +166,31 @@ def for_session(session, *, include_background=False):
     return {**entry, 'page_id': page_id(entry['key'])}
 
 
+def history_display(session):
+    """Read the current source name and avatar for an owner-checked device transcript."""
+    from runteams_core.employees.employee_references import SOURCE_SCHEMA, checked_reference
+    context = session.get('context') or {}
+    reference = context.get('source_employee')
+    package = context.get('local_employee_package')
+    if (session.get('kind') != 'general' or session.get('subject_type') != 'employee'
+            or session.get('storage_scope') != 'device' or not session.get('employee_error')
+            or not isinstance(reference, dict) or reference.get('schema') != SOURCE_SCHEMA
+            or not isinstance(package, dict) or package.get('reference') != reference):
+        return None
+    reference = checked_reference(reference)
+    store = current_store(device_data.identity()['cache_scope'])
+    key = source_links.source_key(reference['source_id'], reference['employee_source'])
+    if _hidden_source_employee(store, key):
+        return None
+    entries = source_entries(store, reference['source_id'], display_only=True)
+    for entry in entries:
+        if entry['key'] == key and entry['source']['reference'] == reference:
+            record = entry['record']
+            return {'reference': reference, 'owner_path': session['owner_path'],
+                    **{field: record[field] for field in ('name', 'avatar', 'avatar_src') if field in record}}
+    return None
+
+
 def _hidden_team_members(store, source_id, hidden_paths):
     revisions = Revisions(store, source_id, display_only=True)
     with revisions.current_snapshot(display_only=True) as (_, files):

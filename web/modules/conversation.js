@@ -1744,6 +1744,7 @@ function conversationPanelFromSession(session,options={}){
   const internalDraftMessages=new Set(["确认应用这份成员草稿","确认应用这份任务草稿","确认创建","确认修改","确认保存","取消当前草稿，不要继续修改。只回复已取消，不要返回草稿。"]),messages=(session.messages||[]).filter(m=>(session.kind||"general")==="general"||m.role!=="user"||!internalDraftMessages.has(String(m.text||"").trim())).map(storedConversationMessage);
   const context=normalizedConversationContext(session);
   const panel={id:session.id||null,owner_path:session.owner_path,subject_type:session.subject_type||'workspace',employee_binding:session.employee_binding||null,work_storage_scope:session.work_storage_scope||"",work_employee:session.work_employee||null,storage_scope:session.storage_scope||"cloud",kind:session.kind||"general",title:session.title||"新对话",status:session.status||"active",context,identity:session.identity||null,channel_id:session.channel_id,model,reasoning_effort:!catalogModel(channel,model)?session.reasoning_effort||"":normalizedEffort(channel,model,session.reasoning_effort||""),input:options.input||"",messages,historyPage:session.messages_page||null,historyLoading:false,historyError:'',attachments:[],capabilities:[],editRewind:null,busy:false,newDraftKey:options.newDraftKey||"default",rail_hosted:!!options.railHosted};
+  if(session.history_employee_display)RunTeamsEmployeeDirectory.rememberHistoryDisplay(panel,session.history_employee_display);
   if(panel.kind==='employee_design'&&panel.storage_scope==='device'){
     const source=session.employee?.source;
     if(source?.id&&source.id===context.creator_local_source_id&&

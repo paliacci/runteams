@@ -227,6 +227,21 @@
      ref.employee_source!==source.path||source.id!==c.creator_local_source_id||source.path!==c.creator_employee_source)return;
   sessionEntries.set(panel,{entry,scope:token()});
  }
+ const historyDisplays=new WeakMap();
+ function rememberHistoryDisplay(panel,display){
+  if(panel.kind!=='general'||panel.subject_type!=='employee'||panel.storage_scope!=='device'||
+     !display?.name||!panel.owner_path?.startsWith('/employees/')||display.owner_path!==panel.owner_path)return;
+  const key=referenceKey(display.reference);
+  if(!key||key!==referenceKey(panel.context?.source_employee))return;
+  const {name,avatar,avatar_src}=display;
+  historyDisplays.set(panel,{record:{name,avatar,avatar_src},scope:token()});
+ }
+ function historyDisplay(panel){
+  const receipt=historyDisplays.get(panel),expected=token();
+  if(receipt?.scope===expected&&scope!==expected&&panel===S.conversationPanel&&!panel.loading&&!panel.error&&
+     !panel.debug_preview&&!RunTeamsHost.session.workspace(S))return receipt.record;
+  return null;
+ }
  function overviewEntry(panel=S.conversationPanel){
   const row=forPanel(panel),expected=token();
   if(row||scope===expected||panel!==S.conversationPanel||!panel||panel.loading||panel.error||
@@ -435,6 +450,6 @@
   accept(session.employee);
  }
  const sourceFor=value=>(entryFor(value)||assetEntry(value))?.source||null;
- window.RunTeamsEmployeeDirectory=Object.freeze({entryFor,assetEntry,resolveAsset,forPanel,overviewEntry,rememberSessionEntry,panelReference,referenceKey,references,matches,employeePanel,status,statuses,paintStatus,rowMenu,pinnedKeys,sourceFor,refresh,refreshAfterMutation,isLoading,accept,current,assets,downloaded,downloadsReady,installations:()=>downloadsReady()?installations:[],assetIdentity,upsertAsset,open,settings,finishCreation,sessions,sessionMenu,newSession,pageRoute,openPage,workConversation,forgetConversation,reset});
+ window.RunTeamsEmployeeDirectory=Object.freeze({entryFor,assetEntry,resolveAsset,forPanel,overviewEntry,rememberSessionEntry,historyDisplay,rememberHistoryDisplay,panelReference,referenceKey,references,matches,employeePanel,status,statuses,paintStatus,rowMenu,pinnedKeys,sourceFor,refresh,refreshAfterMutation,isLoading,accept,current,assets,downloaded,downloadsReady,installations:()=>downloadsReady()?installations:[],assetIdentity,upsertAsset,open,settings,finishCreation,sessions,sessionMenu,newSession,pageRoute,openPage,workConversation,forgetConversation,reset});
  window.addEventListener('runteams:business-scope-changed',reset);
 })();
