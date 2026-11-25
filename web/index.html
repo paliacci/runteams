@@ -8423,7 +8423,7 @@ async function accountRefreshChannels(button){
  try{const mutation=S.channelMutationVersion||0,result=await modelChannelData().channels();if(!result)return;if(result.error||!Array.isArray(result.channels))throw Error('渠道记录不可用');
   if(mutation===(S.channelMutationVersion||0)&&!(S.channels||[]).length)S.channels=result.channels;
   for(const channel of S.channels||[]){const latest=result.channels.find(row=>String(row.id)===String(channel.id));if(latest&&mutation===(S.channelMutationVersion||0)&&!channel.connecting&&!channel.removing)RunTeamsModelChannels.applyChannel(S,channel,latest);}
-  await Promise.allSettled([refreshEnvironmentAfterChannelChange(),refreshModelCatalog(true),refreshChannelUsage(true),...S.channels.filter(c=>c.enabled).map(c=>probeChannelLoginState(c.id))]);
+  await Promise.allSettled([refreshChannelUsage(true),refreshModelCatalog(true),refreshOpenChannelStatuses()]);
  }catch(error){S.channelSettingsError='渠道信息暂时无法更新';}
  finally{
   S.channelSettingsRefreshing=false;accountSettingsPaint();renderChannels(false);
@@ -8564,7 +8564,10 @@ async function probeChannelLoginState(id,connectionOnly=false){
  finally{c.loginStatusPending=false;c.loginProbeBusy=false;if(current()&&(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list')))renderChannels(false);}
 }
 function refreshPendingChannelLogins(){(S.channels||[]).filter(c=>c.loginPending).forEach(c=>probeChannelLoginState(c.id));}
-function refreshOpenChannelStatuses(){(S.channels||[]).filter(c=>c.enabled).forEach(c=>probeChannelLoginState(c.id,c.provider==='codex'&&!c.loginPending&&!c.connecting));}
+function refreshOpenChannelStatuses(){
+ return Promise.allSettled((S.channels||[]).filter(c=>c.enabled).map(c=>
+  probeChannelLoginState(c.id,c.provider==='codex'&&!c.loginPending&&!c.connecting)));
+}
 async function pollChannelLogin(id){
   const c=S.channels.find(x=>x.id===id);if(!c)return;
   const sequence=c.changeSequence||0;
