@@ -415,12 +415,20 @@ def standalone_results(reports, employee_reference):
 
 def signature(core,session,workflows):
     """Piggyback on the existing visible-chat poll; no body reads or new timer."""
-    from runteams_core.employees.employee_references import same
+    from runteams_core.employees.employee_references import matching_references
     saved=session.get('context') or {}
     employee=saved.get('source_employee') or saved.get('employee_reference')
     ids={row['workflow_id'] for row in workflows}
-    visible=[(report['id'],report['revision'],report['updated_at']) for report in catalog(core)
-        if report['binding'].get('chat_id')==session['id']
-        or employee is not None and same(report['binding'].get('employee_reference'),employee)
-        or report['binding'].get('workflow_id') in ids]
+    visible = []
+    with ExitStack() as scope:
+        matches = None
+        for report in catalog(core):
+            binding = report['binding']
+            included = binding.get('chat_id') == session['id']
+            if not included and employee is not None:
+                if matches is None:
+                    matches = scope.enter_context(matching_references([employee]))
+                included = matches(binding.get('employee_reference'))
+            if included or binding.get('workflow_id') in ids:
+                visible.append((report['id'], report['revision'], report['updated_at']))
     return hashlib.sha256(json.dumps(visible,sort_keys=True).encode()).hexdigest() if visible else 'none'
