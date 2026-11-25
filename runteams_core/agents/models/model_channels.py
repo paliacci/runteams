@@ -187,8 +187,19 @@ def _codex_account(executable, env, timeout=5):
 
 def _codex_rate_limits(executable, env, timeout=5):
     """读取 Codex 官方 app-server 的限额窗口（只读，不发送模型请求）。"""
-    result = _codex_app_server_request(
-        executable, env, "account/rateLimits/read", {}, timeout)
+    deadline = time.monotonic() + timeout
+    remaining = timeout
+    for attempt in range(2):
+        try:
+            result = _codex_app_server_request(executable, env, "account/rateLimits/read", {}, remaining)
+            break
+        except RuntimeError as error:
+            # The CLI reports a send failure before returning any quota or HTTP status.
+            if not str(error).lower().startswith("failed to fetch codex rate limits: error sending request"):
+                raise
+            remaining = deadline - time.monotonic()
+            if attempt or remaining < 1:
+                raise UsageQueryError("network_unavailable", "Codex CLI 未能连接额度服务，请稍后重试") from None
     limits = result.get("rateLimits") or {}
     candidates = []
 
@@ -531,6 +542,9 @@ def channel_usage(channel, timeout=5, *, scope=None, refresh=False):
             # “logged in” 字样把一个实际可用的账号误判为未连接。
             try:
                 limit, result["checked_at"] = _codex_usage_read(channel, executable, env, timeout, scope, refresh)
+            except UsageQueryError as error:
+                result.update(status="error", code=error.code, detail=str(error), source="codex_cli")
+                return result
             except Exception:
                 limit = {}
             if not limit:

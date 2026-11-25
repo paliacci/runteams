@@ -70,3 +70,37 @@ class CodexQuotaSnapshotTests(unittest.TestCase):
             release.set()
             self.assertEqual(first.result(), second.result())
         self.query.assert_called_once()
+
+
+class CodexQuotaTransportTests(unittest.TestCase):
+    send_failure = RuntimeError("failed to fetch codex rate limits: error sending request for url (redacted)")
+    weekly = {"rateLimits": {"primary": {"usedPercent": 10, "windowDurationMins": 10080}}}
+
+    def test_transient_send_failure_retries_only_with_remaining_time(self):
+        with patch.object(channels, "_codex_app_server_request", side_effect=[self.send_failure, self.weekly]) as rpc, \
+                patch.object(channels.time, "monotonic", side_effect=[10, 11.25]):
+            self.assertEqual(channels._codex_rate_limits("codex", {}, 5)["remaining_percent"], 90)
+        self.assertEqual([call.args[-1] for call in rpc.call_args_list], [5, 3.75])
+
+    def test_exhausted_budget_and_other_failures_do_not_retry(self):
+        with patch.object(channels, "_codex_app_server_request", side_effect=self.send_failure) as rpc, \
+                patch.object(channels.time, "monotonic", side_effect=[10, 14.9]):
+            with self.assertRaises(channels.UsageQueryError):
+                channels._codex_rate_limits("codex", {}, 5)
+            rpc.assert_called_once()
+        for error in (RuntimeError("HTTP 429"), RuntimeError("HTTP 401")):
+            with patch.object(channels, "_codex_app_server_request", side_effect=error) as rpc:
+                with self.assertRaisesRegex(RuntimeError, str(error)):
+                    channels._codex_rate_limits("codex", {})
+                rpc.assert_called_once()
+
+    def test_repeated_transport_failure_keeps_login_state_and_exposes_only_public_error(self):
+        with patch.object(channels, "resolve_channel_executable", return_value="codex"), \
+                patch.object(channels, "_probe_env", return_value={}), \
+                patch.object(channels, "_codex_app_server_request", side_effect=self.send_failure) as rpc, \
+                patch.object(channels, "_probe_codex_auth") as login:
+            row = channels.channel_usage({"provider": "codex", "enabled": True})
+        self.assertEqual(rpc.call_count, 2)
+        login.assert_not_called()
+        self.assertEqual((row["status"], row["code"], row["remaining_percent"]), ("error", "network_unavailable", None))
+        self.assertNotIn("redacted", row["detail"])
