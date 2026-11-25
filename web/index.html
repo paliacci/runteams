@@ -4386,11 +4386,12 @@ async function loadDocumentReader(doc,openSequence=_documentOpenSequence,preload
   }
   // The rich reader fetches history when its drawer opens. Historical views also
   // need the latest revision to offer the return-to-current action.
-  if(state.status==="ready"&&(S.docVersionsOpen||state.revisionId||state.doc.is_current_revision===false||
-      !RunTeamsRichDocuments.supported(state.doc)))loadDocumentRevisions(state.doc,openSequence);
+  const rich=typeof RunTeamsRichDocuments!=="undefined"&&RunTeamsRichDocuments.supported(state.doc);
+  if(state.status==="ready"&&(!rich||S.docVersionsOpen||state.revisionId||state.doc.is_current_revision===false))
+    loadDocumentRevisions(state.doc,openSequence);
   // Metadata can select a read-only Markdown preview or an error instead of
   // the content surface. Mount it before updating its content.
-  if(docKind(doc)==="markdown"||(typeof RunTeamsRichDocuments!=="undefined"&&RunTeamsRichDocuments.supported(S.docReader?.doc)))render();
+  if(docKind(doc)==="markdown"||rich)render();
   documentReaderRenderContent();
 }
 /* 附件及历史预览只重画正文区，避免打断阅读位置。 */
