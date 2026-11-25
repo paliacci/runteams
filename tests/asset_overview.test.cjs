@@ -451,3 +451,27 @@ test('employee startup retries invalidated preferences only in the same account'
     assert.equal(state.settingsPreferences?.default_model, changeAccount ? undefined : '2::chosen');
   }
 });
+
+test('saved employee activity matches the live employee, chat and account only', async () => {
+  let account='one', generation=1, requests=0;
+  const context=vm.createContext({
+    window:{innerWidth:1440}, S:{}, URL, location:{href:'http://localhost/employees/employee'},
+    detailLink:()=>null, RunTeamsHost:{session:{workspace:()=>false}},
+    workspaceAccountCacheToken:()=>account, get _workspaceBusinessGeneration(){return generation;},
+    RunTeamsEmployeeDirectory:{referenceKey:ref=>ref.id}, api:async()=>({revision:++requests}),
+  });
+  vm.runInContext(fs.readFileSync('web/ui/asset-overview.js','utf8'),context);
+  const overview=context.window.RunTeamsAssetOverview;
+  const saved=overview.prefetchEmployeeActivity({id:'employee'},7);
+  assert.equal((await saved('employee','7')).revision,1);
+  assert.equal(saved('other',7),null);
+  assert.equal(saved('employee',8),null);
+  account='two';
+  assert.equal(saved('employee',7),null);
+  account='one';generation++;
+  assert.equal(saved('employee',7),null);
+  assert.equal(requests,1);
+  context.window.innerWidth=500;
+  assert.equal(overview.prefetchEmployeeActivity({id:'employee'},7),undefined);
+  assert.equal(requests,1);
+});

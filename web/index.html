@@ -85,7 +85,7 @@
 <script src="/ui/creator-author.js?v=pipeline-version-copy-20261104.employee-resource-default-20261105.resource-settings-back-20261105.creator-draft-receipt-20261105.work-authorization-20261105.drawer-inline-actions.cloud-asset-history-20261112.hide-empty-history.resource-folders-collapsed.consolidated.no-build-action.unified-kb.2.canonical.locale-review"></script>
 <link rel="stylesheet" href="/ui/employee-automation.css?v=drawer-cleanup-20261120.automation-templates">
 <script src="/ui/work-state.js?v=right-click-card-restart-20261110.pipeline-recovery-retry-20261104.consolidated.current-read"></script>
-<script src="/ui/asset-overview.js?v=stable-sections.footer-order-20261120.knowledge-section.empty-add.unified-kb.2.inline-three.kb-actions.kb-row-view.open-file.knowledge-origin.csv-preview.row-numbers.chunk-import.office-reader.inline-deliveries.inline-activity.shared-toolbar.market-states.version-check.delivery-buttons.employee-runtime.stable-footer.localized-work-examples.drawer-example-icons.refresh-drawer"></script>
+<script src="/ui/asset-overview.js?v=home-activity.stable-sections.footer-order-20261120.knowledge-section.empty-add.unified-kb.2.inline-three.kb-actions.kb-row-view.open-file.knowledge-origin.csv-preview.row-numbers.chunk-import.office-reader.inline-deliveries.inline-activity.shared-toolbar.market-states.version-check.delivery-buttons.employee-runtime.stable-footer.localized-work-examples.drawer-example-icons.refresh-drawer"></script>
 <script src="/ui/employee-automation.js?v=overview-row-skeleton-20261120.locale-review.automation-templates"></script>
 <script src="/ui/work-folder.js?v=work-folder-copy-20261104"></script>
 <script src="/ui/reply-content-bundle.js?v=reply-table-20261122.first-paint"></script>
@@ -108,7 +108,7 @@
 <script src="/ui/configuration-form.js?v=shared-configuration-form-20261106.4.configuration-autosave.2.silent-autosave"></script>
 <script src="/ui/source-pipeline-panels.js?v=footer-order-20261120.inline-activity.shared-toolbar.market-states.chat-setup-2"></script>
 
-<script src="/ui/employee-directory.js?v=home-session-overlap.complete-roster.employee-link-resolution.employee-conversation-loading-20261105.employee-roster-20261105.employee-switch-first-paint-20261105.employee-pending-selection-20261105.employee-resource-default-20261105.unified-employee-conversation.trash-menu-style.stable-roster-order.sidebar-scroll-dismiss.employee-conversation-summary.cloud-employee-protection-20261113.local-creation-switch-restore.1.drawer-alignment.object-urls.owned-chats.canonical2"></script>
+<script src="/ui/employee-directory.js?v=home-activity.home-session-overlap.complete-roster.employee-link-resolution.employee-conversation-loading-20261105.employee-roster-20261105.employee-switch-first-paint-20261105.employee-pending-selection-20261105.employee-resource-default-20261105.unified-employee-conversation.trash-menu-style.stable-roster-order.sidebar-scroll-dismiss.employee-conversation-summary.cloud-employee-protection-20261113.local-creation-switch-restore.1.drawer-alignment.object-urls.owned-chats.canonical2"></script>
 <script src="/modules/employee.js?v=work-permission-settings-20261105.trash-menu-style.cloud-employee-protection-20261113.employee-workbench.2.work-apps.1.identity-revision"></script>
 <link rel="stylesheet" href="/ui/configuration-fields.css?v=configuration-info-size-20261106.drawer-inline-actions.credential-filename.credential-selection.shared-credential-controls.credential-configured-field.direct-secret-input.reveal-saved-credential.shared-config-input-style.shared-field-spacing">
 <link rel="stylesheet" href="/ui/employee-configuration.css?v=shared-configuration-form-20261106.4.employee-apps-20261114.13.asset-onboarding-2.asset-guide-welcome-1.footer-progress.application-row.direct-auth">
@@ -6990,7 +6990,7 @@ async function loadConversationPanelSession(id,options={}){
     if(options.render!==false)render();
   }
   const applyActivity=options.employeeHome&&!options.session&&options.render!==false
-    ?RunTeamsAssetOverview.beginEmployeeActivity(RunTeamsEmployeeDirectory.entryFor(options.employeeKey),id):null;
+    ?RunTeamsAssetOverview.beginEmployeeActivity(RunTeamsEmployeeDirectory.entryFor(options.employeeKey),id,options.homeActivity):null;
   let session;try{session=options.session||await (options.readSession||readConversationSession)(id);}catch(error){session={error:error.status===404?"这段对话已不存在":error.message||error};}if(sequence!==_conversationPanelLoadSequence||!stillHere())return;
   if(session.error||!session.id){S.conversationPanel={...S.conversationPanel,loading:false,error:session.error||"这段对话已不存在"};rememberConversationPanel();if(options.render!==false)render();return;}
   S.conversationPanel=conversationPanelFromSession(session,{railHosted:options.railHosted!==false});restoreConversationPanelDraft();mount(S.conversationPanel,{save:false,expand:options.expand});if(changingChat&&options.restoreWorkspace!==false)restoreConversationWorkspace(S.conversationPanel,targetSnapshot);
@@ -7201,7 +7201,7 @@ async function openRailConversationSession(id,options={}){
   const suffix=options.session&&!employeePage?location.search+location.hash:'';
   setAppUrl(target+suffix,!!options.replace);
   const workspacePromise=dedicated?Promise.resolve(true):restoreWorkspaceForRailChat(options);
-  const loaded=await loadConversationPanelSession(id,{session:options.session,readSession:options.readSession,railHosted:true,focus:options.focus!==false,employeeKey:options.employeeKey,employeeHome:!!home});
+  const loaded=await loadConversationPanelSession(id,{session:options.session,readSession:options.readSession,homeActivity:options.homeActivity,railHosted:true,focus:options.focus!==false,employeeKey:options.employeeKey,employeeHome:!!home});
   await workspacePromise;
   if(!loaded||S.conversationPanel!==loaded||S.railMode!=="assistant")return;
   const owner=loaded.owner_path;
@@ -7245,8 +7245,8 @@ async function openBotConversation(employeeId=0,options={}){
     if(recent){
       deviceChatRemember(recent);
       if(recent.public_id)RunTeamsStaticPages.rememberConversationLayouts({conversation_layouts:{[recent.public_id]:recent.last_message_id?'history':'employee'}});
-      const readSession=options.readHomeSession?(id=>options.readHomeSession(id,entry)):undefined;
-      await openRailConversationSession(recent.id,{forceWorkspace:true,replace:true,device:true,employeeKey:options.employeeKey,employeeHome:options.employeeHome,readSession});
+      const readSession=options.savedHome?(id=>options.savedHome.readSession(id,entry)):undefined;
+      await openRailConversationSession(recent.id,{forceWorkspace:true,replace:true,device:true,employeeKey:options.employeeKey,employeeHome:options.employeeHome,readSession,homeActivity:options.savedHome?.activity});
       if(String(S.conversationPanel?.id)!==String(recent.id))return;
     }else{
       const result=await api('/api/conversations','POST',{kind:'general',employee_id:employeeId,reuse_employee_conversation:!options.forceNew,

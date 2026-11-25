@@ -198,7 +198,7 @@ test('employee home overlaps the saved read but opens the conversation selected 
    workspaceBeginEmployeeOpen:()=>({employeeOpen:{},token:1}),_detailOpenSequence:0,
    openBotConversation:async (_,options)=>{
     if(scenario==='account changed')actor='two';
-    opened=await options.readHomeSession(selected,entry);
+    opened=await options.savedHome.readSession(selected,entry);
    },
    deviceChatRemember(){}, addEventListener(){},
   };
