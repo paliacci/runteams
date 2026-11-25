@@ -228,6 +228,7 @@
    state.channels=definitions.channels.map(record=>{const previous=(state.channels||[]).find(row=>same(row.id,record.id));if(!previous)return record;applyChannel(state,previous,record);return previous;});
    state.providerCatalog=definitions.providers||[];
    state.channelDefinitionsScope=displayScope(state);
+   options.onDefinitions?.();
    if(includeModels&&options.progressive){
     const context=contextSignature(state,getScope());
     if(!state.channels.length){state.modelCatalog=stamp([]);state.modelCatalogReady=true;options.onCatalog?.({channels:state.modelCatalog});}
