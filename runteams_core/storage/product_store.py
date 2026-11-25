@@ -513,10 +513,25 @@ def chat_lock(chat_id):
 
 
 def list_chats(*, device_only=False):
-    def read(connection):
+    def read(connection, *, device=False):
+        # Device reply traces can dwarf the rest of the directory. Project just
+        # the completion flags before SQLite sorts the rows and returns them.
+        # The JSON operator retains booleans (trace.complete=false differs from 0).
+        metadata = """CASE
+            WHEN NOT json_valid(metadata) THEN metadata
+            WHEN json_type(metadata) <> 'object' THEN 'null'
+            ELSE json_object(
+                'failed', metadata -> '$.failed',
+                'incomplete', metadata -> '$.incomplete',
+                'stopped', metadata -> '$.stopped',
+                'trace', json_object('failed', metadata -> '$.trace.failed',
+                                     'cancelled', metadata -> '$.trace.cancelled',
+                                     'complete', metadata -> '$.trace.complete'),
+                'system_notice', json_object('kind', metadata -> '$.system_notice.kind'))
+            END""" if device else "metadata"
         rows = _load(
             connection,
-        "SELECT id,title,title_source,kind,status,channel_id,model,reasoning_effort,"
+            "SELECT id,title,title_source,kind,status,channel_id,model,reasoning_effort,"
             "scope_pipeline_id,extensions_enabled,subject_type,employee_id,"
             "employee_release_id,employee_release_digest,scope_type,scope_run_id,"
             "runtime_provider,"
@@ -528,12 +543,11 @@ def list_chats(*, device_only=False):
             "(SELECT substr(text,1,320) FROM chat_messages m WHERE m.chat_id=chats.id AND m.role='bot' ORDER BY m.id DESC LIMIT 1) AS last_bot_message_text,"
             "(SELECT ts FROM chat_messages m WHERE m.chat_id=chats.id AND m.role='bot' ORDER BY m.id DESC LIMIT 1) AS last_bot_message_at,"
             "(SELECT id FROM chat_messages m WHERE m.chat_id=chats.id AND m.role='bot' ORDER BY m.id DESC LIMIT 1) AS last_bot_message_id,"
-            "(SELECT metadata FROM chat_messages m WHERE m.chat_id=chats.id AND m.role='bot' ORDER BY m.id DESC LIMIT 1) AS last_bot_message_metadata "
+            f"(SELECT {metadata} FROM chat_messages m WHERE m.chat_id=chats.id AND m.role='bot' ORDER BY m.id DESC LIMIT 1) AS last_bot_message_metadata "
             "FROM chats WHERE kind IN ('general','employee_design') "
             "AND EXISTS(SELECT 1 FROM chat_messages m WHERE m.chat_id=chats.id) "
             "ORDER BY updated_at DESC,id DESC",
         )
-
 
         for row in rows:
             try:
@@ -555,7 +569,7 @@ def list_chats(*, device_only=False):
         with conn() as connection:
             return read(connection)
     with device_data.connect(readonly=True) as connection:
-        local = [dict(row, storage_scope='device') for row in read(connection)]
+        local = [dict(row, storage_scope='device') for row in read(connection, device=True)]
     if device_only:
         return local
     with conn() as connection:
