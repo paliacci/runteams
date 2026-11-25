@@ -699,11 +699,12 @@ def get_chat(chat_id, include_messages=True, *, message_limit=None, message_curs
         if not row:
             return None
         item = dict(row)
-        item["storage_scope"] = "device" if device_chat(chat_id) else "cloud"
-        if item['storage_scope']=='device':
-            from runteams_core.storage import device_data
+        from runteams_core.storage import device_data
+        page_identity = device_data.chat_page_identity(connection, chat_id)
+        item["storage_scope"] = "device" if page_identity else "cloud"
+        if page_identity:
             from runteams_core.conversations.page_paths import chat_key, short_ids
-            epoch = device_data.epoch(chat_id)
+            library_id, epoch = page_identity
             key = chat_key(epoch)
             item['public_id'] = short_ids([key])[key]
         runtime = None
@@ -729,9 +730,8 @@ def get_chat(chat_id, include_messages=True, *, message_limit=None, message_curs
             from runteams_core.foundation.read_pages import page_size, scope_key, cursor_after, cursor_for, CursorError
             from runteams_core.storage.business_storage import storage_for
             size=page_size(message_limit)
-            from runteams_core.storage import device_data
-            if item['storage_scope'] == 'device':
-                scope = scope_key('chat-messages', device_data.identity()['library_id'], epoch, int(chat_id))
+            if page_identity:
+                scope = scope_key('chat-messages', library_id, epoch, int(chat_id))
             else:
                 scope = scope_key('chat-messages', _runtime_account(), storage_for(local_database.DB_PATH).data_epoch(), int(chat_id))
             after=cursor_after(message_cursor,scope)

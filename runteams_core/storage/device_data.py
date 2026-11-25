@@ -53,12 +53,16 @@ def personal():
     return enabled() and not selected()
 
 
-def root():
+def _private_root(binding):
     from runteams_core.storage.local_library import private_directory
-    path = _binding().root
+    path = binding.root
     for part in (path.parent, path):
         private_directory(part)
     return path
+
+
+def root():
+    return _private_root(_binding())
 
 
 def check(expected):
@@ -144,8 +148,9 @@ def _upgrade_knowledge(c, version):
 
 @contextmanager
 def connect(*, readonly=False):
-    scope = identity()
-    path = root() / 'personal.sqlite3'
+    binding = _binding()
+    scope = dict(binding.scope)
+    path = _private_root(binding) / 'personal.sqlite3'
     if path.is_symlink():
         raise ValueError('本机数据文件无效。')
     active = _active.get()
@@ -205,7 +210,7 @@ def page_ids(public_chat=None):
         from runteams_core.storage.page_id_store import lookup
         if not isinstance(public_chat, str) or not re.fullmatch(r'[0-9][a-z][a-z0-9]{6}', public_chat):
             raise ValueError('本机对话链接无效。')
-        key = lookup(root(), public_chat)
+        key = lookup(_private_root(binding), public_chat)
         # The owning library can rebuild a missing index from its durable chat IDs.
         if key is not None:
             where += ' AND i.identity=?'
@@ -294,6 +299,17 @@ def contains(chat_id):
         return False
     with connect(readonly=True) as c:
         return c.execute('SELECT 1 FROM device_chat_index WHERE chat_id=?', (int(chat_id),)).fetchone() is not None
+
+
+def chat_page_identity(connection, chat_id):
+    """Use the same device snapshot for the transcript, public ID and cursor."""
+    active = _active.get()
+    if not active or active['connection'] is not connection:
+        return None
+    row = connection.execute('SELECT identity FROM device_chat_index WHERE chat_id=?', (chat_id,)).fetchone()
+    if row:
+        return active['scope']['library_id'], row['identity']
+    return None
 
 
 def epoch(chat_id):
