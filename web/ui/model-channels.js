@@ -312,9 +312,16 @@
    models:(force,options={})=>read('models','/api/model-catalog'+(force?'?refresh=1':options.wait?'?wait=1':'')),
    usage:force=>{
     const identity=()=>JSON.stringify([contextSignature(state,getScope()),facts('usage')]);
-    if(!force&&usageCache?.identity===identity()&&Date.now()-usageCache.at<60000)return Promise.resolve(usageCache.value);
-    return read('usage','/api/channel-usage').then(value=>{
-     if(value&&!value.error&&currentObservation(state,value,false))usageCache={identity:identity(),at:Date.now(),value};
+    if(!force&&usageCache?.identity===identity()&&Date.now()<usageCache.expires)return Promise.resolve(usageCache.value);
+    return read('usage',force?'/api/channel-usage?refresh=1':'/api/channel-usage').then(value=>{
+     if(value&&!value.error&&currentObservation(state,value,false)){
+      let expires=Date.now()+60000;
+      for(const row of value.channels){
+       if(row.checked_at>0)expires=Math.min(expires,row.checked_at*1000+60000);
+       if(row.resets_at>0)expires=Math.min(expires,row.resets_at*1000);
+      }
+      usageCache={identity:identity(),expires,value};
+     }
      return value;
     });
    },

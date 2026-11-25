@@ -11,7 +11,8 @@ import time
 import math
 import tempfile
 import re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
+from functools import partial
 from datetime import datetime
 
 from runteams_core.foundation import process_tree
@@ -451,7 +452,65 @@ def _claude_channel_usage(channel, executable, env, auth, timeout):
         return result
 
 
-def channel_usage(channel, timeout=5):
+# Only the latest verified, file-backed Codex profile is retained in memory.
+# Each lookup still asks the CLI which credential store and routing it uses.
+_CODEX_USAGE_LOCK = threading.Lock()
+_CODEX_USAGE_SLOT = None
+_CODEX_USAGE_TTL = 30
+
+
+def _codex_profile_stamp(executable, profile):
+    stamp = cli_discovery.executable_stamp
+    return (stamp(executable), stamp(os.path.join(profile, "auth.json")),
+            stamp(os.path.join(profile, "config.toml")))
+
+
+def _codex_usage_read(channel, executable, env, timeout, scope, refresh):
+    global _CODEX_USAGE_SLOT
+    def fresh():
+        return _codex_rate_limits(executable, env, timeout=timeout), time.time()
+
+    profile = config_directory(channel, env)
+    stamps = _codex_profile_stamp(executable, profile)
+    if scope is None or not all(stamps[:2]):
+        return fresh()
+    try:
+        native = _codex_app_server_request(executable, env, "config/read", {}, min(timeout, 2))
+        config = native.get("config") if isinstance(native, dict) else None
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
+        config = {}
+    if (not isinstance(config, dict) or config.get("cli_auth_credentials_store") != "file"
+            or _codex_profile_stamp(executable, profile) != stamps):
+        return fresh()
+    key = (scope, channel.get("id"), channel.get("updated_at"), profile, stamps,
+           config.get("forced_chatgpt_workspace_id"), config.get("chatgpt_base_url"))
+    with _CODEX_USAGE_LOCK:
+        slot = _CODEX_USAGE_SLOT
+        matches = slot is not None and slot["key"] == key
+        join = matches and not slot["future"].done()
+        if (matches and not join and not refresh and time.monotonic() < slot["expires"]
+                and time.time() < slot["reset"]):
+            return slot["future"].result()
+        if not join:
+            slot = {"key": key, "future": Future(), "expires": 0, "reset": 0}
+            _CODEX_USAGE_SLOT = slot
+        future = slot["future"]
+    if join:
+        return future.result()
+    try:
+        limit, checked = fresh()
+        reset = _usage_reset_time(limit.get("resets_at")) if limit else None
+        with _CODEX_USAGE_LOCK:
+            if reset and _codex_profile_stamp(executable, profile) == stamps:
+                slot.update(expires=time.monotonic() + _CODEX_USAGE_TTL, reset=reset)
+            future.set_result((limit, checked))
+        return limit, checked
+    except BaseException as error:
+        future.set_exception(error)
+        raise
+
+
+def channel_usage(channel, timeout=5, *, scope=None, refresh=False):
     """读取已连接 CLI 的可用额度摘要；失败时返回可展示的状态，不伪造额度。"""
     provider = channel.get("provider") or ""
     info = provider_info(provider)
@@ -471,11 +530,11 @@ def channel_usage(channel, timeout=5):
             # login status 的文本在不同 CLI 版本/语言下会变化，不能仅凭
             # “logged in” 字样把一个实际可用的账号误判为未连接。
             try:
-                limit = _codex_rate_limits(executable, env, timeout=timeout)
+                limit, result["checked_at"] = _codex_usage_read(channel, executable, env, timeout, scope, refresh)
             except Exception:
                 limit = {}
             if not limit:
-                auth = _probe_codex_auth(executable, env)
+                auth = _probe_codex_auth(executable, env, account_summary=False)
                 result.update(status="unavailable" if auth.get("authenticated") else "not_connected",
                               detail="Codex CLI 未返回每周限额" if auth.get("authenticated") else "CLI 尚未登录")
                 return result
@@ -502,14 +561,15 @@ def channel_usage(channel, timeout=5):
     return result
 
 
-def channels_usage(channels):
+def channels_usage(channels, *, scope=None, refresh=False):
     """批量读取已连接渠道的额度，保持与渠道目录相同的公开字段边界。"""
     enabled = [channel for channel in channels if channel.get("enabled", 1)]
+    read_usage = partial(channel_usage, scope=scope, refresh=refresh)
     if len(enabled) > 1:
         with ThreadPoolExecutor(max_workers=min(4, len(enabled)), thread_name_prefix='channel-usage') as pool:
-            usages = list(pool.map(channel_usage, enabled))
+            usages = list(pool.map(read_usage, enabled))
     else:
-        usages = [channel_usage(channel) for channel in enabled]
+        usages = [read_usage(channel) for channel in enabled]
     # 默认渠道记录可能存在但尚未完成登录；账户菜单只展示真正已连接的 CLI。
     return {"channels": [item for item in usages if item.get("status") not in ("not_connected", "disabled")],
             "checked_at": time.time()}
@@ -875,6 +935,10 @@ def probe(channel, *, account_summary=True, installation_only=False):
     except Exception as e:
         out.update(status="missing" if not out["installed"] else "error", detail=str(e)[:300])
     if not installation_only and out.get('status') != 'ready':
+        if channel.get("provider") == "codex":
+            global _CODEX_USAGE_SLOT
+            with _CODEX_USAGE_LOCK:
+                _CODEX_USAGE_SLOT = None
         from runteams_core.agents.models import model_catalog_display
         model_catalog_display.invalidate(channel)
         from runteams_core.agents import runtime_capabilities

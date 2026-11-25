@@ -517,7 +517,8 @@ class LocalRuntime:
                     channels = [c for c in channels if c['id'] in ids]
                 return model_catalog_display.catalog(channels, ('library', self.app.binding.library_id), refresh=data.get('refresh') == '1', wait=data.get('wait') == '1')
             if method == 'GET' and path == '/api/channel-usage':
-                return model_channels.channels_usage(self.store.list_channels())
+                return model_channels.channels_usage(self.store.list_channels(),
+                    scope=('library', self.app.binding.library_id), refresh=data.get('refresh') == '1')
             if method == 'GET' and path == '/api/environment/capabilities':
                 if data.keys() - {'channel_id','after','q','limit','chat_id'} or not re.fullmatch(r'[1-9][0-9]*', str(data.get('channel_id', ''))):
                     raise ValueError('技能查询无效。')
