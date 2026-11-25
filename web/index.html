@@ -488,7 +488,7 @@ function deviceConversationVisible(){
 async function refreshDeviceDirectory(options={}){
  const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken(),actor=S.localLibrary?.library_id||String(RunTeamsHost.session.actor(S)||'');
  const current=()=>(!options.isCurrent||options.isCurrent())&&generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken()&&!RunTeamsHost.session.workspace(S);
- if(!options.identityReady){
+ async function readIndex(){
   const query=new URLSearchParams();
   if(options.publicChat)query.set('chat',options.publicChat);
   if(options.sessionOwner!==undefined){query.set('view','conversation');query.set('owner',options.sessionOwner);}
@@ -501,10 +501,19 @@ async function refreshDeviceDirectory(options={}){
   }
   S.deviceSessionActor=actor;RunTeamsRoutes.installDevice(value.items,token);deviceChatRemember(value);
   deviceChatKnown(0);for(const row of value.items){if(row.resource==='chats')deviceChatKnown.ids.add(Number(row.id));else deviceChatKnown.workIds.add(row.resource+':'+row.id);}
-  if(options.sessionOwner!==undefined)return value.session;
+  return value;
  }
- if(options.identityOnly)return;
- await refreshChatDirectory(options);if(!current())return;
+ if(!current())return;
+ const directoryIndex=options.identityReady?null:readIndex();
+ if(options.sessionOwner!==undefined||options.identityOnly){
+  const value=await directoryIndex;
+  return options.sessionOwner!==undefined?value?.session:undefined;
+ }
+ // The summary read needs no short IDs. Publish its rows only after the
+ // active library's links are installed; keep index errors with their caller.
+ const indexReady=directoryIndex?.then(value=>Boolean(value)&&current(),()=>false);
+ await Promise.all([directoryIndex,refreshChatDirectory(options,indexReady)]);
+ if(!current())return;
  if(!S.localLibrary)void refreshDeviceWorkDirectory().catch(error=>{if(current())S.deviceWorkError=error.message;});
 }
 
@@ -1733,20 +1742,21 @@ function deviceDocumentBootKind(value){
 
 let _navigationRefreshPromise=null,_pipelineNavigationRead=null;
 function updateWorkspaceNavigationError(){S.navigationError=S.chatDirectoryError||'';}
-async function refreshChatDirectory(options={}){
+async function refreshChatDirectory(options={},indexReady){
   RunTeamsHost.lifecycle.resumeFeedback?.();
  const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken(),scope=`${generation}:${token}`;
  if(refreshChatDirectory.pending?.scope===scope)return refreshChatDirectory.pending;
- const current=()=>generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken();
+ const current=()=>(!options.isCurrent||options.isCurrent())&&generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken();
  const pending=(async()=>{try{
   if(RunTeamsHost.session.workspace(S))throw new Error('当前工作区暂时无法加载会话，请稍后重试。');
-  const result=await api('/api/chats?device=1',undefined,undefined,{readCurrent:true,readPriority:options.readPriority,
+  const read=api('/api/chats?device=1',undefined,undefined,{readCurrent:true,readPriority:options.readPriority,
    retryOnDisconnect:S.chatDirectoryLoaded&&options.readPriority==='background'});
-  if(!current())return;
+  const [result,verified]=await Promise.all([read,indexReady]);
+  if(!current()||verified===false)return;
   if(result.error||!Array.isArray(result.chats))throw Object.assign(new Error(result.error||'本机对话列表没有载入'),{code:result.code||''});
   S.chats=result.chats;S.chatDirectoryLoaded=true;S.chatDirectoryError='';S.chatDirectoryErrorCode='';
   if(typeof syncRailQuestionActivity==='function')void syncRailQuestionActivity();
- }catch(error){if(current()){S.chatDirectoryError=error.message||'本机对话列表没有载入';S.chatDirectoryErrorCode=error.code||'';}throw error;}
+ }catch(error){if(indexReady&&!await indexReady)return;if(current()){S.chatDirectoryError=error.message||'本机对话列表没有载入';S.chatDirectoryErrorCode=error.code||'';}throw error;}
  finally{if(current()){updateWorkspaceNavigationError();if(!S.booting)render();if(S.railSearchOpen)railSearchRenderResults(false);}}})();
  pending.scope=scope;refreshChatDirectory.pending=pending;
  try{return await pending;}finally{if(refreshChatDirectory.pending===pending)refreshChatDirectory.pending=null;}

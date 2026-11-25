@@ -168,3 +168,29 @@ test('schedule startup reads current recovery state when another device request 
  assert.equal(reads,2);
  assert.equal(state.getItem('runteams.employee-schedule-operation:'+scope+':key'),'2');
 });
+
+test('device directory overlaps reads but waits for verified links to publish recent chats',async()=>{
+ for(const outcome of ['valid','wrong library','account switched','index unavailable']){
+  const c=fixture(),calls=[],installed=[],before=c.S.chats,next=[{id:3}];
+  let finishIndex,finishChats;
+  Object.assign(c,{URLSearchParams,RunTeamsRoutes:{installDevice:rows=>installed.push(rows)},
+   deviceChatKnown:()=>{},deviceChatRemember(){},RunTeamsHost:{session:{workspace:()=>false,actor:()=> 'actor'},lifecycle:{}},
+   refreshDeviceWorkDirectory:async()=>{},api:path=>{
+    calls.push(path);
+    return new Promise(resolve=>{if(path==='/api/device/page-ids')finishIndex=resolve;else finishChats=resolve;});
+   }});
+  vm.runInNewContext(fn('refreshDeviceDirectory'),c);
+  const pending=c.refreshDeviceDirectory();
+  const concurrent=c.refreshChatDirectory();
+  assert.deepEqual(calls,['/api/device/page-ids','/api/chats?device=1']);
+  finishChats({chats:next});await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(c.S.chats,before);
+  if(outcome==='account switched')c._workspaceBusinessGeneration++;
+  finishIndex(outcome==='index unavailable'?{error:'index offline'}:{items:[],account_id:outcome==='wrong library'?'other':'actor'});
+  if(['wrong library','index unavailable'].includes(outcome))await assert.rejects(pending);
+  else await pending;
+  await concurrent;
+  assert.equal(c.S.chats,outcome==='valid'?next:before);
+  assert.equal(installed.length,Number(outcome==='valid'));
+ }
+});
