@@ -27,7 +27,8 @@
   const refresh=local?null:{scope:expected,nextAt:Infinity};
   if(refresh)cloudRefresh=refresh;
   const promise=(async()=>{
-   const reply=await api(local?(startup?'/api/employee-directory?view=startup':'/api/employee-directory?view=local'):'/api/employee-directory',undefined,undefined,
+   const view=startup?(options.employeeHome?'employee-home':'startup'):'local';
+   const reply=await api(local?'/api/employee-directory?view='+view:'/api/employee-directory',undefined,undefined,
     {readCurrent:true,readPriority:options.readPriority});
    if(expected!==token()||own!==sequence)return;
    if(reply.error||reply.schema!=='runteams.employee-directory/v1')throw Error(reply.error||'员工目录没有载入');
@@ -447,8 +448,11 @@
  async function openPage(id,isCurrent){
   const find=()=>current().find(row=>row.page_id===id);
   const readHomeSession=!find()?savedHomeSession('/employees/'+id,isCurrent):undefined;
-  if(!find())await refresh({localFirst:true});
-  if(isCurrent()&&!find()&&!S.localLibrary)await refresh();
+  if(!find())await refresh({localFirst:true,employeeHome:true});
+  if(isCurrent()&&!find()&&!S.localLibrary){
+   if(cloudPending?.scope===token())await cloudPending.promise;
+   else await refresh();
+  }
   if(!isCurrent())return;
   const entry=find();
   if(!entry)throw Error('这名员工不在当前工作区中。');
