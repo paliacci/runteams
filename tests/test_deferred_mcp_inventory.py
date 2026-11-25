@@ -1,3 +1,4 @@
+import threading
 import unittest
 from unittest.mock import patch
 from contextlib import ExitStack
@@ -20,15 +21,26 @@ class DeferredMcpTests(unittest.TestCase):
             mock(rt.model_channels, '_probe_env', {})
             plugins = mock(rt, '_read_tools_plugin_json', ({'installed': [], 'available': []}, None))
             mock(rt, '_skills', [])
-            mcp = mock(rt, '_inventory_mcp', [{'name': 'one', 'enabled': True}])
+            entered, finish = threading.Event(), threading.Event()
+            def pending(*args):
+                entered.set()
+                if not finish.wait(5):
+                    raise AssertionError('plugin list waited for MCP')
+                return None
+            mcp = mock(rt, '_inventory_mcp', None)
+            mcp.side_effect = pending
+            self.addCleanup(finish.set)
             partial = rt.inventory(channel, installed_only=True, defer_mcp=True)
             self.assertEqual(partial['read_states']['mcp_servers'], 'deferred')
-            mcp.assert_not_called()
+            self.assertTrue(entered.wait(1))
+            self.assertEqual(mcp.call_count, 1)
             connected.return_value = False
             self.assertEqual(rt.inventory(channel, installed_only=True)['read_states']['mcp_servers'], 'skipped')
-            mcp.assert_not_called()
+            self.assertTrue(entered.wait(1))
+            self.assertEqual(mcp.call_count, 1)
             connected.return_value = True
-            mcp.return_value = None
+            finish.set()
+            mcp.side_effect = None
             self.assertEqual(rt.inventory(channel, installed_only=True)['read_states']['mcp_servers'], 'error')
             mcp.return_value = [{'name': 'one'}]
             full = rt.inventory(channel, installed_only=True)
