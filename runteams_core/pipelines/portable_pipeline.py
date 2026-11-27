@@ -154,7 +154,7 @@ def localize_pipeline(asset, employee_ids, skill_maps):
 
 def portable_definition(pipeline, employee_refs):
     """Map a trusted frozen local definition; assets are attached by the exporter."""
-    if set(pipeline)-{'schema','name','origin','positions','edges','states','parameters','team_standard','routing_policy','delivery'}:
+    if set(pipeline)-{'schema','name','origin','positions','edges','states','parameters','team_standard','board_order','routing_policy','delivery'}:
         raise ContractError('智能体团队包含未知导出字段')
     result = copy.deepcopy(pipeline)
     result.pop('schema',None);result.pop('origin',None)

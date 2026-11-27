@@ -38,6 +38,30 @@ test('record-only completion has no board card or column, without deleting the r
   assert.deepEqual(Array.from(env.columns(state, true), x => x.key), ['scout', 'done', 'dropped'], 'Show all cannot reveal record-only completions');
 });
 
+test('creator order survives a fresh board, while personal order and reset are local', async () => {
+  const {env, state} = fixture();
+  const graph = state.data.pipeline;
+  graph.board_order = ['empty', 'done', 'scout', 'dropped'];
+  state.data.ui = {mode: 'creator'};
+  const panel = {data: {source_revision: 'a'}};
+  state.data.source_revision = 'a';
+  let saved;
+  Object.assign(env, {
+    owned: s => s === state, state: () => panel, draft: () => ({pipeline: graph}),
+    queueSave: () => {saved = structuredClone(graph);},
+  });
+  assert.ok(await env.saveGroupOrder(state, ['dropped', 'scout', 'done']));
+  assert.deepEqual(Array.from(saved.board_order), ['empty', 'dropped', 'scout', 'done']);
+  assert.deepEqual(saved.positions.map(row => row.key), ['scout']);
+  const buyer = {data: {...state.data, pipeline: saved, ui: {mode: 'renter'}}, boardPreferences: {}};
+  const keys = () => Array.from(env.columns(buyer), row => row.key);
+  assert.deepEqual(keys(), ['dropped', 'scout', 'done']);
+  buyer.boardPreferences = {sort: 'manual', order: ['scout', 'done', 'dropped']};
+  assert.deepEqual(keys(), ['scout', 'done', 'dropped']);
+  buyer.boardPreferences.sort = 'default';
+  assert.deepEqual(keys(), ['dropped', 'scout', 'done']);
+});
+
 test('an unfinished or failed execution is never concealed by a record-only destination', () => {
   for (const status of ['running', 'needs_human', 'failed', 'canceled']) {
     const {env, state} = fixture();

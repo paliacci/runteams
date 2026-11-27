@@ -626,11 +626,39 @@ function saveBoard(s,patch){
  render();
 }
 function columns(s,includeHidden=false){
- const prefs=boardPreferences(s),order=prefs.order||[],hidden=prefs.hidden||[];
+ const prefs=boardPreferences(s),hidden=prefs.hidden||[];
+ const sharedOrder=s.panels?.draft?.pipeline?.board_order??s.data.pipeline.board_order??[];
+ const order=prefs.sort==='manual'&&prefs.order?.length?prefs.order:sharedOrder;
  const rows=boardColumns(s).map(row=>{const color=prefs.colors?.[row.key]||'';return {...row,color,tone:color||defaultTone(row.kind)};});
  if(prefs.sort==='name'||prefs.sort==='name-desc')rows.sort((a,b)=>a.name.localeCompare(b.name,'zh')*(prefs.sort==='name-desc'?-1:1));
- else if(prefs.sort==='manual')rows.sort((a,b)=>(order.indexOf(a.key)+1||Infinity)-(order.indexOf(b.key)+1||Infinity));
+ else if(order.length){
+  const rank=new Map(order.map((key,index)=>[key,index]));
+  rows.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
+ }
  return includeHidden?rows:rows.filter(row=>!hidden.includes(row.key)&&(!prefs.hideEmpty||s.data.workflows.some(work=>work.cursor_key===row.key)));
+}
+async function saveGroupOrder(s,order){
+ if(!owned(s)||s.data.ui.mode!=='creator')return false;
+ const p=state(s);
+ if(!p.data&&!(await loadSettingsData(s))){
+  if(owned(s))boardSaveError(s);
+  return false;
+ }
+ if(!owned(s)||s.data.ui.mode!=='creator')return false;
+ if(p.conflict||p.data?.source_revision!==s.data.source_revision||p.pending||p.saving||p.commitRefresh){
+  toast('请先处理智能体团队设置中待保存的修改。','info','pipelineGroup.pendingEdit');
+  return false;
+ }
+ const asset=draft();if(!asset)return false;
+ const graph=asset.pipeline;
+ // Keep the slots of records-only columns omitted from the grouping menu.
+ const keys=[...graph.positions,...(graph.states||[])].map(row=>row.key);
+ const visible=new Set(order);
+ const existing=[...new Set([...(graph.board_order||[]),...keys])].filter(key=>keys.includes(key));
+ let index=0;
+ graph.board_order=existing.map(key=>visible.has(key)?order[index++]:key);
+ queueSave(s);
+ return true;
 }
 function groupMenu(s,anchor,{focus=false}={}){
  const parent=anchor.closest('#popmenu');
@@ -647,11 +675,12 @@ function groupMenu(s,anchor,{focus=false}={}){
  parent.addEventListener('pointerover',sibling);
  menu.dataset.appI18nAriaLabel='pipelineEditor.editGroup';
  menu.setAttribute('aria-label','编辑分组');
- const sortOptions=[['manual','手动'],['name','按名称升序'],['name-desc','按名称降序']];
+ const creator=s.data.ui.mode==='creator';
+ const sortOptions=[['default','团队默认顺序'],...(!creator||boardPreferences(s).sort==='manual'?[['manual','手动']]:[]),['name','按名称升序'],['name-desc','按名称降序']];
  let rows=[],hidden=[];
  function paint(){
   const prefs=boardPreferences(s);rows=columns(s,true);hidden=prefs.hidden||[];
-  menu.innerHTML=`<header><b data-app-i18n="pipelineGroup.groups">分组</b><button type="button" data-close data-app-i18n-aria-label="employeeSettings.closeDialog" aria-label="关闭弹窗">${ICON('x')}</button></header><section class="column-group-controls"><button type="button" class="column-group-sort" data-sort aria-haspopup="menu" aria-expanded="false"><span data-app-i18n="pipelineGroup.sort">排序方式</span><b data-app-i18n="pipelineGroup.${prefs.sort==='default'?'manual':prefs.sort||'manual'}">${sortOptions.find(([key])=>key===(prefs.sort==='default'?'manual':prefs.sort||'manual'))?.[1]||'手动'}</b>${ICON('chev')}</button><label class="column-group-switch"><span data-app-i18n="pipelineGroup.hideEmpty">隐藏空分组</span><input type="checkbox" data-empty ${prefs.hideEmpty?'checked':''}><i><em></em></i></label></section><div class="column-group-list-head"><b data-app-i18n="pipelineGroup.visibility">显示</b><button type="button" data-all ${rows.length?'':'disabled'} data-app-i18n="pipelineGroup.${rows.every(row=>hidden.includes(row.key))?'showAll':'hideAll'}">${rows.every(row=>hidden.includes(row.key))?'全部显示':'全部隐藏'}</button></div><div class="column-group-list">${rows.map((row,i)=>`<div class="column-group-row${hidden.includes(row.key)?' is-hidden':''}" draggable="true" data-row="${i}"><span class="column-group-grip" aria-hidden="true">${ICON('grip')}</span><b class="column-group-name column-swatch-${esc(row.tone)}" title="${esc(row.name)}">${esc(row.name)}</b><button type="button" class="column-group-visibility" data-visible="${i}" data-group-key="${esc(row.key)}" data-app-i18n-aria-label="pipelineGroup.${hidden.includes(row.key)?'show':'hide'}" data-app-i18n-vars="${esc(JSON.stringify({name:row.name}))}" aria-label="${hidden.includes(row.key)?'显示':'隐藏'}${esc(row.name)}">${ICON(hidden.includes(row.key)?'eye-off':'eye')}</button></div>`).join('')}</div>`;
+  menu.innerHTML=`<header><b data-app-i18n="pipelineGroup.groups">分组</b><button type="button" data-close data-app-i18n-aria-label="employeeSettings.closeDialog" aria-label="关闭弹窗">${ICON('x')}</button></header><section class="column-group-controls"><button type="button" class="column-group-sort" data-sort aria-haspopup="menu" aria-expanded="false"><span data-app-i18n="pipelineGroup.sort">排序方式</span><b data-app-i18n="pipelineGroup.${prefs.sort||'default'}">${sortOptions.find(([key])=>key===(prefs.sort||'default'))?.[1]||'团队默认顺序'}</b>${ICON('chev')}</button><label class="column-group-switch"><span data-app-i18n="pipelineGroup.hideEmpty">隐藏空分组</span><input type="checkbox" data-empty ${prefs.hideEmpty?'checked':''}><i><em></em></i></label></section><div class="column-group-list-head"><b data-app-i18n="pipelineGroup.${creator?'dragDefault':'visibility'}">${creator?'拖动设置团队默认顺序':'显示'}</b><button type="button" data-all ${rows.length?'':'disabled'} data-app-i18n="pipelineGroup.${rows.every(row=>hidden.includes(row.key))?'showAll':'hideAll'}">${rows.every(row=>hidden.includes(row.key))?'全部显示':'全部隐藏'}</button></div><div class="column-group-list">${rows.map((row,i)=>`<div class="column-group-row${hidden.includes(row.key)?' is-hidden':''}" draggable="true" data-row="${i}"><span class="column-group-grip" aria-hidden="true">${ICON('grip')}</span><b class="column-group-name column-swatch-${esc(row.tone)}" title="${esc(row.name)}">${esc(row.name)}</b><button type="button" class="column-group-visibility" data-visible="${i}" data-group-key="${esc(row.key)}" data-app-i18n-aria-label="pipelineGroup.${hidden.includes(row.key)?'show':'hide'}" data-app-i18n-vars="${esc(JSON.stringify({name:row.name}))}" aria-label="${hidden.includes(row.key)?'显示':'隐藏'}${esc(row.name)}">${ICON(hidden.includes(row.key)?'eye-off':'eye')}</button></div>`).join('')}</div>`;
  }
  paint();
  function focusControl(selector){menu.querySelector(selector)?.focus({preventScroll:true});}
@@ -661,15 +690,27 @@ function groupMenu(s,anchor,{focus=false}={}){
   saveBoard(s,patch);
   if(menu.isConnected){paint();if(selector)focusControl(selector);}
  }
- function reorder(from,to,selector){if(from===to||!rows[from]||!rows[to])return;const order=rows.map(row=>row.key);order.splice(to,0,order.splice(from,1)[0]);apply({sort:'manual',order},selector);}
+ async function reorder(from,to,selector){
+  if(from===to||!rows[from]||!rows[to])return;
+  const order=rows.map(row=>row.key);
+  order.splice(to,0,order.splice(from,1)[0]);
+  if(!creator)return apply({sort:'manual',order},selector);
+  if(await saveGroupOrder(s,order))apply({sort:'default',order:[]},selector);
+ }
  menu.onchange=event=>{if(event.target.matches('[data-empty]'))apply({hideEmpty:event.target.checked},'[data-empty]');};
  menu.onclick=event=>{event.stopPropagation();const button=event.target.closest('button');if(!button)return;
   if(button.hasAttribute('data-close'))return dismiss();
   if(button.hasAttribute('data-sort')){
    if(document.getElementById('sourcePipelineGroupSort'))return;
    const sort=boardPreferences(s).sort;
-   const active=sort==='default'?'manual':sort||'manual';
-   sortMenu=openNestedMenu(button,sortOptions.map(([sort,label])=>({label,labelKey:"pipelineGroup."+sort,selected:sort===active,fn:()=>apply({sort},'[data-sort]')})),{
+   const active=sort||'default';
+   sortMenu=openNestedMenu(button,sortOptions.map(([sort,label])=>({label,labelKey:"pipelineGroup."+sort,selected:sort===active,fn:async()=>{
+    if(creator&&(sort==='name'||sort==='name-desc')){
+     const direction=sort==='name'?1:-1;
+     const order=rows.slice().sort((a,b)=>direction*a.name.localeCompare(b.name,'zh')).map(row=>row.key);
+     if(await saveGroupOrder(s,order))apply({sort:'default',order:[]},'[data-sort]');
+    }else apply({sort},'[data-sort]');
+   }})),{
     id:'sourcePipelineGroupSort',variant:'columnGroupSort',placement:'below-start',
     onClose:()=>{if(sortMenu?.menu.contains(document.activeElement)||document.activeElement===document.body)focusControl('[data-sort]');}
    });
@@ -1094,6 +1135,7 @@ function remove(kind,index){
  const asset=draft();
  if(!asset)return;
  const graph=asset.pipeline,[removed]=graph[kind].splice(index,1);
+ if(graph.board_order&&(kind==='positions'||kind==='states'))graph.board_order=graph.board_order.filter(key=>key!==removed.key);
  if(kind==='positions'||kind==='states')graph.edges=graph.edges.filter(edge=>edge.from!==removed.key&&edge.to!==removed.key);
  if(kind==='positions'&&removed.employee_ref&&!graph.positions.some(row=>row.employee_ref===removed.employee_ref)){
   asset.employees=asset.employees.filter(row=>row.ref!==removed.employee_ref);

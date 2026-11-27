@@ -384,6 +384,12 @@
     "pipeline": {
       "type": "object",
       "properties": {
+        "board_order": {
+          "type": "array",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,79}$"}
+        },
         "routing_policy": {
           "const": "status-first"
         },

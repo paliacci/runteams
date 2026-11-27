@@ -84,7 +84,7 @@ def _named_targets(intent, history):
 
 
 def _restored_asset(current, historical):
-    flow_fields = ('positions', 'edges', 'states', 'parameters', 'routing_policy', 'delivery')
+    flow_fields = ('positions', 'edges', 'states', 'parameters', 'routing_policy', 'delivery', 'board_order')
     graph = {key: value for key, value in current['pipeline'].items() if key not in flow_fields}
     graph.update({key: value for key, value in historical['pipeline'].items() if key in flow_fields})
     needed = {position.get('employee_ref') for position in graph['positions']}

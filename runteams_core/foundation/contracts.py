@@ -402,6 +402,12 @@ def normalize_pipeline_definition(value):
     if reachable != position_keys:
         raise ContractError("智能体团队存在无法到达的岗位")
     result = {"schema": "runteams.pipeline/v1", "positions": positions, "edges": edges}
+    if "board_order" in value:
+        order = value["board_order"]
+        if (not isinstance(order, list) or any(not isinstance(key, str) or key not in route_keys for key in order)
+                or len(set(order)) != len(order)):
+            raise ContractError("看板顺序只能包含已有岗位和状态，每列限一次")
+        result["board_order"] = order.copy()
     if status_first:
         result["routing_policy"] = PIPELINE_STATUS_FIRST
     if states:
@@ -474,6 +480,8 @@ def repair_pipeline_definition(value, drop_keys=None):
                 item.pop(field, None)
         parameters.append(item)
     updated = dict(value, positions=positions, edges=edges)
+    if drop and isinstance(updated.get("board_order"), list):
+        updated["board_order"] = [key for key in updated["board_order"] if key not in drop or key in route_live]
     if parameters:
         updated["parameters"] = parameters
     elif "parameters" in updated:
@@ -495,7 +503,9 @@ def repair_pipeline_definition(value, drop_keys=None):
 def pipeline_order(definition):
     """Return stable board order; execution follows edges, not array adjacency."""
     normalized = normalize_pipeline_definition(definition)
-    return [item["key"] for item in normalized["positions"]]
+    positions = [item["key"] for item in normalized["positions"]]
+    ordered = [key for key in normalized.get("board_order", []) if key in positions]
+    return ordered + [key for key in positions if key not in ordered]
 
 
 def normalize_work_result(value):

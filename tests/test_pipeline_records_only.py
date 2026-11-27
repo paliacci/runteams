@@ -25,6 +25,16 @@ class RecordsOnlyTests(unittest.TestCase):
         self.assertEqual(exported['edges'], normalized['edges'])
         Draft202012Validator(pipeline_schema()['$defs']['state']).validate(exported['states'][0])
 
+    def test_board_order_is_portable_without_changing_routing(self):
+        self.definition['board_order'] = ['empty', 'scout']
+        normalized = normalize_pipeline_definition(self.definition)
+        graph = portable_definition(normalized, {1: 'scout'})
+        self.assertEqual(graph['board_order'], ['empty', 'scout'])
+        self.assertEqual(normalized['edges'], self.definition['edges'])
+        for order in (['missing'], ['scout', 'scout'], 'scout'):
+            with self.subTest(order=order), self.assertRaises(ContractError):
+                normalize_pipeline_definition({**self.definition, 'board_order': order})
+
     def test_only_completed_endings_may_hide_cards(self):
         for kind, policy in [('pool', True), ('dropped', True), ('done', 'true'), ('done', 1)]:
             value = deepcopy(self.definition)
