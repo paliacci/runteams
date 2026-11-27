@@ -192,6 +192,11 @@ function installDevice(items,nextScope){
  }
  ids.forEach((v,k)=>deviceIds.set(k,v));publics.forEach((v,k)=>devicePublic.set(k,v));loaded=true;
 }
+// Older personal tabs stored a local UUID in the link and the stable numeric chat ID in the key.
+function legacyDeviceChatWindow(row){
+ return typeof row?.key==='string'&&/^chat:[1-9][0-9]*$/.test(row.key)&&
+  typeof row.route==='string'&&/^\/chats\/local-[0-9a-f]{32}\/?$/.test(row.route);
+}
 function isDeviceRoute(value){
  const target=url(unmount(value)),found=match(target.pathname,'public');
  if(found?.route.kind==='docs-detail'){
@@ -203,7 +208,7 @@ function isDeviceRoute(value){
 }
 function clear(){byId.clear();byPublic.clear();deviceIds.clear();devicePublic.clear();scope='';deviceScope='';loaded=false;}
 global.addEventListener?.('runteams:business-scope-changed',clear);
-global.RunTeamsRoutes={toInternal,toPublic,preview,resolve,install,installDevice,isDeviceRoute,documentRevision,documentRootId,clear,mount,unmount,base,get ready(){return loaded;},get scope(){return scope;}};
+global.RunTeamsRoutes={toInternal,toPublic,preview,resolve,install,installDevice,isDeviceRoute,legacyDeviceChatWindow,documentRevision,documentRootId,clear,mount,unmount,base,get ready(){return loaded;},get scope(){return scope;}};
 if(base)for(const event of ['click','auxclick','contextmenu'])global.document?.addEventListener?.(event,e=>{
  const anchor=e.target.closest?.('a[href]');if(!anchor)return;
  try{const target=url(anchor.href);if(target.origin===global.location.origin&&match(target.pathname,'public'))anchor.href=mount(target.href);}catch(error){}

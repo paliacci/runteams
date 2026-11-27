@@ -507,7 +507,7 @@ async function refreshDeviceDirectory(options={}){
  const directoryIndex=options.identityReady?null:readIndex();
  if(options.sessionOwner!==undefined||options.identityOnly){
   const value=await directoryIndex;
-  return options.sessionOwner!==undefined?value?.session:undefined;
+  return options.sessionOwner!==undefined?value?.session:value;
  }
  // The summary read needs no short IDs. Publish its rows only after the
  // active library's links are installed; keep index errors with their caller.
@@ -553,7 +553,7 @@ function loadWorkspaceWindows(savedWindows){try{if(typeof accountDeviceDisplayPr
 function saveWorkspaceWindows(){try{const windows=JSON.stringify((S.workspaceWindows||[]).map(row=>{
  const {key,route,title,titleKey,lastActiveAt}=row,image=workspaceWindowIconImage(key),employee=workspaceEmployeeWindowIdentity(key);
  if(image)row.iconImage=image;else delete row.iconImage;
- return {key,route:RunTeamsRoutes.unmount(publicAppRoute(route)),title:employee?.name||title,lastActiveAt,...(key.startsWith("document:")&&titleKey?{titleKey}:{}),...(image?{iconImage:image}:{}),...(employee?{employeeReference:employee.reference,employeeName:employee.name||row.employeeName||'员工'}:{})};
+ return {key,route:RunTeamsRoutes.legacyDeviceChatWindow(row)?route:RunTeamsRoutes.unmount(publicAppRoute(route)),title:employee?.name||title,lastActiveAt,...(key.startsWith("document:")&&titleKey?{titleKey}:{}),...(image?{iconImage:image}:{}),...(employee?{employeeReference:employee.reference,employeeName:employee.name||row.employeeName||'员工'}:{})};
 }));
  void globalThis.RunTeamsLocalDesktop?.saveWorkspace?.(accountDeviceDisplayPrefs().restore_windows?windows:"[]");
  workspaceBusinessStorage.setItem(WORKSPACE_WINDOWS_KEY,windows);
@@ -1083,7 +1083,7 @@ function activateWorkspaceWindow(key){
   // A saved local tab can outlive its in-memory URL index. Do not let its
   // loader consume the source URL while the destination link is being read.
   closePop();
-  const routeReady=setAppUrl(descriptor.route||"/",false,{onError:failed});
+  const routeReady=setAppUrl(descriptor.route||"/",false,{onError:failed,savedWindow:descriptor,switchToken:token});
   const waitingForRoute=typeof routeReady?.then==="function";
   if(waitingForRoute&&key.startsWith("chat:"))S.workspaceSwitchPending.waitingForChatRoute=true;
   const restore=()=>{
@@ -1257,8 +1257,9 @@ function syncRailRoute(chat,replace=true){
 function setAppUrl(url,replace,options={}){
   if(typeof document!=='undefined'&&document.getElementById?.('settingsWorkspace')?.classList?.contains('account-settings-page')){const target=new URL(url,location.origin);target.searchParams.set('settings',S.settingsTab);url=target.pathname+target.search+target.hash;}
   const sequence=++_pageUrlSequence,generation=_workspaceBusinessGeneration;
+  const stillCurrent=()=>sequence===_pageUrlSequence&&generation===_workspaceBusinessGeneration&&(!options.switchToken||options.switchToken===_workspaceSwitchSequence);
   const commit=()=>{
-    if(sequence!==_pageUrlSequence||generation!==_workspaceBusinessGeneration)return false;
+    if(!stillCurrent())return false;
     const target=appRouteInput(url),bot=target.pathname.match(/^\/bots\/(\d+)\/?$/);
     const detail=bot?new URL(botRoute(Number(bot[1]),target.searchParams.get("chat")||"new"),location.origin):null;
     if(detail&&target.searchParams.get('results')==='1')for(const key of ['results','workflow','item','delivery'])if(target.searchParams.has(key))detail.searchParams.set(key,target.searchParams.get(key));
@@ -1271,9 +1272,20 @@ function setAppUrl(url,replace,options={}){
     // Personal local links must reload the verified device index, not the
     // cloud asset index, which cannot supply local chats or documents.
     const target=appRouteInput(url),localTarget=!RunTeamsHost.session.workspace(S)&&(/(?:^\/chat|^\/(?:employees|pipelines)\/[0-9][a-z][a-z0-9]{6}\/chats)\/[1-9][0-9]*\/?$/.test(target.pathname)||/\/chats\/[0-9][a-z][a-z0-9]{6}\/?$/.test(target.pathname)||/\/documents\/local-[a-f0-9]{32}\/?$/.test(target.pathname)||/^[0-9][a-z][a-z0-9]{6}$/.test(target.searchParams.get('chat')||''));
-    const read=localTarget?refreshDeviceDirectory({identityOnly:true}):RunTeamsHost.routes.readIndex?.({force:true});
-    return Promise.resolve(read).then(commit).catch(problem=>{
-      if(sequence===_pageUrlSequence&&generation===_workspaceBusinessGeneration){if(options.onError)options.onError(problem);else toast(problem.message||'页面链接暂时无法更新，请重试。','err');}
+    const saved=options.savedWindow;
+    const legacy=!!saved&&!RunTeamsHost.session.workspace(S)&&RunTeamsRoutes.legacyDeviceChatWindow(saved);
+    const read=localTarget||legacy?refreshDeviceDirectory({identityOnly:true}):RunTeamsHost.routes.readIndex?.({force:true});
+    return Promise.resolve(read).then(index=>{
+      if(!legacy)return commit();
+      if(!stillCurrent()||!index)return false;
+      const chat=index.items.find(item=>item.resource==='chats'&&'chat:'+item.id===saved.key);
+      if(!chat)throw Error('当前本机资料库中找不到这段对话。');
+      url=publicAppRoute('/chat/'+chat.id);
+      const committed=commit();
+      if(committed){saved.route=url;saveWorkspaceWindows();}
+      return committed;
+    }).catch(problem=>{
+      if(stillCurrent()){if(options.onError)options.onError(problem);else toast(problem.message||'页面链接暂时无法更新，请重试。','err');}
       return false;
     });
   }

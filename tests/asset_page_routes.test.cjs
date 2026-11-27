@@ -142,3 +142,36 @@ test('a document revision keeps its version when converted between public and in
   routes.installDevice([{resource: 'documents', id: '80', public_id: alias}], 'other-library');
   assert.equal(routes.resolve('/documents/' + alias).documentId, 80);
 });
+
+test('saved UUID chat windows recover only from the current device index', async () => {
+  const routes = createRoutes();
+  const row = {key:'chat:42', route:'/chats/local-' + 'a'.repeat(32)};
+  const item = {resource:'chats', id:'42', public_id:'1abcdef2', owner_path:'/employees/2abcdef3'};
+  const destination = '/employees/2abcdef3/chats/1abcdef2';
+  let items = [], persistCount = 0;
+  const paths = [], errors = [];
+  const context = {
+    S:{}, URL, location:new URL('http://localhost/chats/new'),
+    _pageUrlSequence:0, _workspaceBusinessGeneration:1, _workspaceSwitchSequence:5,
+    RunTeamsRoutes:routes, RunTeamsHost:{session:{workspace:()=>null}},
+    appRouteInput:value=>new URL(value,'http://localhost'), publicAppRoute:routes.toPublic,
+    history:{pushState:(_a,_b,path)=>paths.push(path)}, RunTeamsShell:{recordNavigation(){}},
+    async refreshDeviceDirectory() { routes.installDevice(items,'personal'); return {items}; },
+    saveWorkspaceWindows() { persistCount++; },
+  };
+  const source = fs.readFileSync('web/index.html','utf8');
+  vm.runInNewContext(source.slice(source.indexOf('function setAppUrl('),source.indexOf('async function applyRailRouteState(')), context);
+  const options = {savedWindow:row,switchToken:5,onError:e=>errors.push(e.message)};
+  assert.equal(await context.setAppUrl(row.route,false,options),false);
+  assert.equal(errors.length,1);
+  items = [item];
+  const pending = context.setAppUrl(row.route,false,options);
+  context._workspaceSwitchSequence++;
+  assert.equal(await pending,false);
+  assert.deepEqual(paths,[]);
+  assert.equal(persistCount,0);
+  assert.equal(await context.setAppUrl(row.route,false,{...options,switchToken:6}),true,errors.join(", "));
+  assert.deepEqual(paths,[destination]);
+  assert.equal(row.route,destination);
+  assert.equal(persistCount,1);
+});
