@@ -12,7 +12,7 @@ import os
 import stat
 from pathlib import Path, PurePosixPath
 import re
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from runteams_core.foundation import regular_files
 
 from runteams_core.foundation.contracts import ContractError

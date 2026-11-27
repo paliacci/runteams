@@ -25,6 +25,9 @@ class SigningAssistanceTests(TestCase):
         for name, value in [('root', root), ('identity', scope), ('personal', True), ('check', None),
                             ('epoch', 'signing-test-chat')]:
             stack.enter_context(patch.object(device_data, name, return_value=value))
+        from runteams_core.storage.storage_context import StorageBinding
+        binding = StorageBinding(root / 'device', scope['library_id'], scope)
+        stack.enter_context(patch.object(device_data, '_binding', return_value=binding))
         storage = DeviceWorkStorage()
         storage.initialize()
         self.repo = Repository(storage.path, storage=storage)

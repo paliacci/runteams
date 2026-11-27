@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 import uuid
 
+from runteams_core.storage.storage_context import StorageBinding
 from runteams_core.employees.mcp import composio_connections as composio
 from runteams_core.employees.mcp import employee_applications, mcp_connections
 
@@ -24,7 +25,7 @@ class ComposioConnectionsTests(unittest.TestCase):
         self.calls = []; self.effects = 0; self.mode = 'completed'
         self.extra_accounts = []
         for target, value in [('device_data.personal', lambda: True),
-                              ('device_data.identity', lambda: {'cache_scope': self.scope}),
+                              ('device_data._binding', lambda: StorageBinding(Path(self.temp.name) / self.scope, self.scope, {'cache_scope': self.scope})),
                               ('local_database.DB_PATH', str(Path(self.temp.name) / 'main.sqlite3'))]:
             p = patch('runteams_core.employees.mcp.mcp_connections.' + target, value); p.start(); self.addCleanup(p.stop)
         p = patch.object(composio, 'request', side_effect=self.remote); p.start(); self.addCleanup(p.stop)

@@ -30,6 +30,9 @@ class CardDispatchTests(TestCase):
         identity = {'storage_kind': 'local', 'library_id': 'card-dispatch-test', 'storage_namespace': 'card-dispatch-test'}
         for key, value in [('root', root), ('identity', identity), ('personal', True), ('check', None)]:
             stack.enter_context(patch.object(device_data, key, return_value=value))
+        from runteams_core.storage.storage_context import StorageBinding
+        binding = StorageBinding(root / 'device', identity['library_id'], identity)
+        stack.enter_context(patch.object(device_data, '_binding', return_value=binding))
         storage = DeviceWorkStorage(); storage.initialize()
         repository = Repository(storage.path, storage=storage)
         self.reference = {'schema': 'runteams.local-pipeline-reference/1', 'storage_kind': 'local', 'library_id': 'card-dispatch-test', 'source_id': 'a'*64, 'pipeline_source': 'pipelines/example.json'}
