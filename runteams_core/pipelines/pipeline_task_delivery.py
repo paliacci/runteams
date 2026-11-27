@@ -84,12 +84,20 @@ def delivery_markdown(text):
     headings = {'岗位交接记录', 'Internal handoff notes'}
     if not any(heading in text for heading in headings):
         return text
-    from markdown_it import MarkdownIt
-    tokens = MarkdownIt().parse(text)
-    for index, token in enumerate(tokens):
-        if (token.type == 'heading_open' and token.tag == 'h2' and token.level == 0
-                and tokens[index + 1].content in headings):
-            return ''.join(text.splitlines(keepends=True)[:token.map[0]]).rstrip()
+    markers = {'## ' + heading for heading in headings}
+    fence = ''
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        marker = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', line.rstrip('\r\n'))
+        if marker:
+            run, rest = marker.groups()
+            if not fence:
+                fence = run
+            elif run.startswith(fence) and not rest.strip():
+                fence = ''
+        if not fence and line.rstrip() in markers:
+            return text[:offset].rstrip()
+        offset += len(line)
     return text
 
 
