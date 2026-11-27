@@ -124,5 +124,7 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
         return pipelines.work_activity(core, data['reference'], data['workflow_id'], data['run_id']), 200
     if action == 'task-report' and set(data) == {'reference', 'workflow_id'} and type(data['workflow_id']) is int:
         from runteams_core.pipelines.pipeline_task_report import open_report
-        return open_report(core, data['reference'], data['workflow_id']), 200
+        report = open_report(core, data['reference'], data['workflow_id'])
+        links = core.page_ids(artifact_ids=(report['document_id'],))
+        return {**report, 'storage_scope': 'device', 'device_page_ids': links}, 200
     raise ContractError('不支持的智能体团队工作操作。')

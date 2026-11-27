@@ -8,6 +8,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from runteams_core.application.local_work_core import LocalWorkCore
+from runteams_core.pipelines.source_pipeline_operations import dispatch
 from runteams_core.documents import rich_document_assets, rich_documents
 from runteams_core.documents.document_export import export_document
 from runteams_core.documents.document_service import Documents
@@ -151,11 +153,8 @@ class PipelineTaskReportTests(unittest.TestCase):
                 self.verify_report(root, english)
 
     def verify_report(self, root, english):
-        storage = device_work.DeviceWorkStorage()
-        storage.initialize()
-        core = Documents()
+        core = LocalWorkCore()
         core.root = root / 'work'
-        core.repository = Repository(storage.path, storage=storage)
         reference = {'local_test': 'pipeline'}
         frozen = {'pipeline_work': {'reference': reference, 'asset': {'pipeline': {
             'positions': [{'key': 'reviewer', 'name': '审查员'}]}}},
@@ -177,6 +176,14 @@ class PipelineTaskReportTests(unittest.TestCase):
                 receipts = list(pool.map(lambda _: pipeline_task_report.open_report(core, reference, workflow), range(3)))
             report_id = receipts[0]['document_id']
             self.assertTrue(all(receipt == {'document_id': report_id, 'revision': 1} for receipt in receipts))
+            result, status = dispatch(core, 'task-report', {'reference': reference, 'workflow_id': workflow})
+            self.assertEqual(status, 200)
+            self.assertEqual(result['document_id'], report_id)
+            links = result['device_page_ids']
+            self.assertEqual({(link['resource'], link['id']) for link in links},
+                             {('documents', str(report_id)), ('artifacts', str(report_id))})
+            self.assertEqual({link['public_id'] for link in links},
+                             {core.repository.storage.public_id('artifacts', report_id)})
             with self.assertRaises(PermissionError):
                 pipeline_task_report.open_report(core, {'different': True}, workflow)
 
