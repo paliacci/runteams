@@ -6,7 +6,7 @@ It never falls back from a cloud failure or stores platform authority. The
 existing Repository/event and execution contracts can use this provider.
 """
 from runteams_core.employees import employee_work_contracts
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 import json
 import os
@@ -20,6 +20,7 @@ import uuid
 
 from runteams_core.storage import device_data
 from runteams_core.foundation.contracts import ContractError
+from runteams_core.foundation.regular_files import sqlite_file_uri, storage_path
 
 DIRECTORY = 'work'
 DATABASE = 'runteams.db'
@@ -130,7 +131,7 @@ class _WorkLock:
                 finally:
                     self.local.depth -= 1
                 return
-            path = Path(storage.path).parent / filename
+            path = storage_path(storage.path).parent / filename
             _directory(path.parent)
             if path.is_symlink():
                 raise ContractError('本机工作锁路径无效。')
@@ -182,7 +183,7 @@ class DeviceWorkStorage:
         self.check_scope()
         with self.definition_lock():
             _directory(Path(self.path).parent)
-            connection = sqlite3.connect(self.path, timeout=30)
+            connection = sqlite3.connect(sqlite_file_uri(self.path), uri=True, timeout=30)
             try:
                 version = connection.execute('PRAGMA user_version').fetchone()[0]
                 if version == VERSION:
@@ -240,11 +241,11 @@ class DeviceWorkStorage:
             # A reader must not acquire the definition/writer lock or create
             # an empty database. Verify the same schema and owner in its WAL
             # snapshot; initialization remains a writer operation.
-            connection = sqlite3.connect(Path(self.path).as_uri()+'?mode=ro', uri=True,
+            connection = sqlite3.connect(sqlite_file_uri(self.path)+'?mode=ro', uri=True,
                                          timeout=30, factory=_Connection)
         else:
             self.initialize()
-            connection = sqlite3.connect(self.path, timeout=30, factory=_Connection)
+            connection = sqlite3.connect(sqlite_file_uri(self.path), uri=True, timeout=30, factory=_Connection)
         connection.storage = self
         connection.row_factory = sqlite3.Row
         changed = False
@@ -290,11 +291,15 @@ class DeviceWorkStorage:
                 "SELECT id FROM workflow_runs WHERE state='running' "
                 "AND NOT EXISTS(SELECT 1 FROM device_work_restore_barriers b WHERE b.workflow_run_id=workflow_runs.id) ORDER BY id")]
 
+    @staticmethod
+    def restore_blocks_execution(connection, workflow_run_id):
+        return connection.execute("SELECT 1 FROM device_work_restore_barriers b JOIN workflow_runs w "
+                "ON w.id=b.workflow_run_id WHERE b.workflow_run_id=? AND w.state NOT IN ('completed','canceled')",
+                (int(workflow_run_id),)).fetchone() is not None
+
     def assert_executable(self, workflow_run_id):
         with self.connect(readonly=True) as connection:
-            if connection.execute("SELECT 1 FROM device_work_restore_barriers b JOIN workflow_runs w "
-                    "ON w.id=b.workflow_run_id WHERE b.workflow_run_id=? AND w.state NOT IN ('completed','canceled')",
-                    (int(workflow_run_id),)).fetchone():
+            if self.restore_blocks_execution(connection, workflow_run_id):
                 raise ContractError('这是从备份恢复的工作，请先核对原工作与外部操作结果再继续。')
 
     def canonical_data(self, value):
@@ -328,7 +333,9 @@ class DeviceWorkStorage:
         relative = safe_relative(reference[len(FILE_PREFIX):])
         root = Path(self.path).parent
         path = root / relative
-        if root not in path.resolve().parents or any(p.is_symlink() for p in (path, *path.parents) if p != root.parent):
+        disk_root = storage_path(root)
+        disk_path = disk_root / relative
+        if disk_root not in disk_path.resolve().parents or any(p.is_symlink() for p in (disk_path, *disk_path.parents) if p != disk_root.parent):
             raise ContractError('本机工作文件引用无效。')
         return str(path)
 
@@ -373,7 +380,8 @@ def snapshot(source, destination, scope, check):
             # Hold the same SQLite writer gate as actual work updates, and
             # copy through a separate reader (backup on the writer would wait
             # for its own transaction). File verification remains inside it.
-            with sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True) as original, sqlite3.connect(target / DATABASE) as copied:
+            with (closing(sqlite3.connect(sqlite_file_uri(path)+'?mode=ro', uri=True)) as original,
+                  closing(sqlite3.connect(sqlite_file_uri(target / DATABASE), uri=True)) as copied):
                 original.backup(copied)
                 copied.execute('PRAGMA journal_mode=DELETE')
         # Work files are mutable while an Agent writes. Compare source and
@@ -409,7 +417,7 @@ def verify(directory, scope):
         return
     if path.parent.is_symlink() or path.is_symlink() or any(p.is_symlink() for p in path.parent.rglob('*')):
         raise ContractError('本机工作备份路径无效。')
-    with sqlite3.connect(path.resolve().as_uri() + '?mode=ro&immutable=1', uri=True) as connection:
+    with closing(sqlite3.connect(sqlite_file_uri(path) + '?mode=ro&immutable=1', uri=True)) as connection:
         version = connection.execute('PRAGMA user_version').fetchone()[0]
         if (version != VERSION
                 or connection.execute('PRAGMA integrity_check').fetchone()[0] != 'ok'
@@ -511,7 +519,7 @@ def quarantine_restored(directory):
     if not path.exists():
         return 0
     from runteams_core.storage.repository import utc_now
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(sqlite_file_uri(path), uri=True)) as connection, connection:
         connection.execute('INSERT OR IGNORE INTO device_work_restore_barriers(workflow_run_id,restored_at) '
             'SELECT id,? FROM workflow_runs', (utc_now(),))
         return connection.execute('SELECT COUNT(*) FROM device_work_restore_barriers').fetchone()[0]

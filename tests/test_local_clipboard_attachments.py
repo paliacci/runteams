@@ -1,19 +1,186 @@
 """Finder folders are inserted as original directory paths."""
 from contextlib import ExitStack
+from http.client import HTTPConnection
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
+import base64
 import json
+import shutil
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 import uuid
 
 from runteams_core.application.local_application import LocalApplication
+from runteams_core.application.http.local_http import LocalServer
 from runteams_core.conversations import chat_attachments
+from runteams_core.foundation.regular_files import storage_path
 from runteams_core.storage import local_database
 
 
 class LocalClipboardAttachmentsTests(unittest.TestCase):
+    def test_native_selection_survives_restart_in_its_library_generation(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            library = root / 'library'
+            original = root / '原件.txt'
+            original.write_bytes(b'bytes at selection')
+            with patch.object(local_database, 'DB_PATH', str(library / 'runteams.db')):
+                app = LocalApplication(library)
+                try:
+                    with app.runtime.scope():
+                        selected = chat_attachments._stage_native_paths([original])
+                        stage = chat_attachments._selection_root() / selected[0]['token']
+                        self.assertEqual(stage.parent.parent, storage_path(app.binding.root))
+                    identifier = str(uuid.uuid4())
+                    self.assertEqual(app.backups.create(app, identifier)['state'], 'completed')
+                    manifest = app.backups.inspect_archive(app.backups.path('archives', identifier, '.zip'))
+                    self.assertFalse(any('.attachment-staging' in name for name in manifest['files']))
+                finally:
+                    app.close()
+                self.assertTrue(stage.is_dir())
+                original.write_bytes(b'changed after selection')
+                app = LocalApplication(library)
+                try:
+                    with app.runtime.scope():
+                        generation = app.provider.generation
+                        app.provider.generation = str(uuid.uuid4())
+                        tokens = [item['token'] for item in selected]
+                        with self.assertRaisesRegex(PermissionError, '资料库已变化'):
+                            chat_attachments.consume_native_to(root / 'target', tokens)
+                        app.provider.generation = generation
+                        stored = chat_attachments.consume_native_to(root / 'target', tokens)
+                        self.assertEqual((root / 'target' / stored[0]['stored_name']).read_bytes(), b'bytes at selection')
+                        with self.assertRaisesRegex(ValueError, '过期'):
+                            chat_attachments.consume_native_to(root / 'target', tokens)
+                finally:
+                    app.close()
+
+    def test_interrupted_native_claims_use_the_original_conversation_receipt(self):
+        from runteams_core.conversations.local_conversation_inputs import prepare, request_digest
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            library = root / 'library'
+            originals = [root / name for name in ('accepted.txt', 'unaccepted.txt')]
+            for path in originals:
+                path.write_text(path.stem, encoding='utf-8')
+            with patch.object(local_database, 'DB_PATH', str(library / 'runteams.db')):
+                app = LocalApplication(library)
+                try:
+                    runtime = app.runtime
+                    with runtime.scope():
+                        chats = [runtime.store.get_chat(runtime.store.create_chat()) for _ in range(3)]
+                        first, second = chat_attachments._stage_native_paths(originals)
+                        first_stage = chat_attachments._selection_root() / first['token']
+                        remove = shutil.rmtree
+
+                        def interrupted_cleanup(path, **kwargs):
+                            if path != first_stage:
+                                remove(path, **kwargs)
+
+                        data = {'message': 'accepted', 'attachment_tokens': [first['token']]}
+                        with patch.object(chat_attachments.shutil, 'rmtree', side_effect=interrupted_cleanup):
+                            prepare(runtime, chats[0], data, str(uuid.uuid4()), request_digest(data))
+
+                        def uncertain(_items):
+                            raise chat_attachments.AttachmentCommitUnknown('receipt unavailable')
+
+                        with self.assertRaises(chat_attachments.AttachmentCommitUnknown):
+                            chat_attachments.consume_native_to(root / 'uncertain', [second['token']],
+                                finalize=uncertain, claim={'chat_id': chats[1]['id'], 'operation_id': str(uuid.uuid4())})
+                finally:
+                    app.close()
+                app = LocalApplication(library)
+                try:
+                    runtime = app.runtime
+                    with runtime.scope():
+                        target = runtime.store.get_chat(chats[2]['id'])
+                        with self.assertRaisesRegex(ValueError, '过期'):
+                            prepare(runtime, target, data, str(uuid.uuid4()), request_digest(data))
+                        self.assertEqual(runtime.store.get_chat(target['id'])['messages'], [])
+                        retry = {'message': 'recover', 'attachment_tokens': [second['token']]}
+                        _, items = prepare(runtime, target, retry, str(uuid.uuid4()), request_digest(retry))
+                        self.assertEqual([item['name'] for item in items], ['unaccepted.txt'])
+                        self.assertEqual([m['text'] for m in runtime.store.get_chat(chats[0]['id'])['messages']
+                                          if m['role'] == 'user'], ['accepted'])
+                        self.assertEqual(len(runtime.store.get_chat(target['id'])['messages']), 1)
+                finally:
+                    app.close()
+
+    def test_native_file_and_folder_are_consumed_from_deep_staging_paths(self):
+        with TemporaryDirectory(dir=storage_path(gettempdir())) as temporary:
+            root = Path(gettempdir()) / Path(temporary).name
+            source = root / '资料'
+            relative = Path('一级 ' + 'a' * 62) / ('二级 ' + 'b' * 62) / '说明.txt'
+            original = source / relative
+            storage_path(original).parent.mkdir(parents=True)
+            storage_path(original).write_bytes(b'original folder contents')
+            separate = root / ('原件 ' + 'c' * 75 + '.txt')
+            separate.write_bytes(b'original file contents')
+            workspace = root / ('资料库 ' + 'd' * 95) / 'assistant'
+            target = root / ('会话 ' + 'e' * 95) / 'attachments'
+            with patch.object(chat_attachments.product_store, 'assistant_workspace', return_value=str(workspace)), \
+                    patch.object(chat_attachments, '_selection_scope', return_value='qa-library'):
+                selected = chat_attachments._stage_native_paths([str(separate), str(source)])
+                self.assertEqual([item['kind'] for item in selected], ['file', 'folder'])
+                storage_path(original).write_bytes(b'changed source')
+                separate.write_bytes(b'changed source')
+                tokens = [item['token'] for item in selected]
+                def fail_commit(_items):
+                    raise ValueError('commit failed')
+                with self.assertRaisesRegex(ValueError, 'commit failed'):
+                    chat_attachments.consume_native_to(target, tokens, finalize=fail_commit)
+                self.assertEqual(list(storage_path(target).iterdir()), [])
+                saved = chat_attachments.consume_native_to(target, tokens)
+                self.assertEqual(storage_path(target / saved[0]['stored_name']).read_bytes(), b'original file contents')
+                copied = target / saved[1]['stored_name'] / relative
+                self.assertGreater(len(str(copied)), 260)
+                self.assertEqual(storage_path(copied).read_bytes(), b'original folder contents')
+                with patch.object(chat_attachments, '_chat_dir', return_value=str(target)), \
+                        patch.object(chat_attachments, '_storage'):
+                    tree = json.loads(chat_attachments.snapshot_tree(10, saved[1]))['files']
+                    self.assertEqual(base64.b64decode(tree['folder/' + relative.as_posix()]), b'original folder contents')
+                    chat_attachments.discard(10, saved)
+                    self.assertEqual(list(storage_path(target).iterdir()), [])
+                self.assertEqual(list(storage_path(workspace / '.attachment-staging').iterdir()), [])
+                with self.assertRaisesRegex(ValueError, '过期'):
+                    chat_attachments.consume_native_to(target, tokens)
+
+    def test_drop_paths_require_native_owner_and_current_library_generation(self):
+        with ExitStack() as stack:
+            root = Path(stack.enter_context(TemporaryDirectory()))
+            library = root / 'library'
+            stack.enter_context(patch.object(local_database, 'DB_PATH', str(library / 'runteams.db')))
+            app = LocalApplication(library)
+            server = LocalServer(app, 0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            conn = HTTPConnection('127.0.0.1', server.server_port, timeout=10)
+            try:
+                folder = root / '测试 folder'
+                folder.mkdir()
+                body = json.dumps({'paths': [str(folder)]})
+                scope = {'X-RunTeams-Library': app.binding.library_id,
+                         'X-RunTeams-Library-Generation': app.backups.generation}
+                owner = {'Authorization': 'Bearer ' + server.session_token}
+                browser = {'Cookie': server.cookie_name + '=' + server.browser_token}
+                for auth, fields, expected in ((browser, scope, 403), (owner, {}, 403),
+                        (owner, {**scope, 'X-RunTeams-Library-Generation': 'stale'}, 403),
+                        (owner, scope, 200)):
+                    conn.request('POST', '/api/local-references/drop', body,
+                                 {'Content-Type': 'application/json', **auth, **fields})
+                    response = conn.getresponse()
+                    result = json.loads(response.read())
+                    self.assertEqual(response.status, expected, result)
+                    if expected == 200:
+                        self.assertEqual([p['path'] for p in result['pending']], [str(folder.resolve())])
+            finally:
+                conn.close()
+                server.shutdown()
+                thread.join(5)
+                server.server_close()
+
     def test_paste_routes_reference_folders_without_opening_them(self):
         with ExitStack() as stack:
             root = Path(stack.enter_context(TemporaryDirectory()))
@@ -78,9 +245,10 @@ class LocalClipboardAttachmentsTests(unittest.TestCase):
             second_folder = root / 'empty'
             second_folder.mkdir()
             received = root / 'received.txt'
+            shebang = '#!python -X utf8\n' if sys.platform == 'win32' else f'#!{sys.executable}\n'
             claude = root / 'claude'
             claude.write_text(
-                f'#!{sys.executable}\n'
+                shebang +
                 'from pathlib import Path\n'
                 'import sys\n'
                 'if "--help" in sys.argv:\n'
@@ -93,7 +261,7 @@ class LocalClipboardAttachmentsTests(unittest.TestCase):
             claude.chmod(0o700)
             codex = root / 'codex'
             codex.write_text(
-                f'#!{sys.executable}\n'
+                shebang +
                 'from pathlib import Path\n'
                 'import json, sys\n'
                 'def send(message):\n'
@@ -117,6 +285,15 @@ class LocalClipboardAttachmentsTests(unittest.TestCase):
                 encoding='utf-8',
             )
             codex.chmod(0o700)
+            if sys.platform == 'win32':
+                # Windows CreateProcess needs executable console launchers for
+                # the two fixture scripts. Use the same launcher provided by pip.
+                from pip._vendor.distlib.scripts import ScriptMaker
+                target = root / 'bin'
+                target.mkdir()
+                maker = ScriptMaker(str(root), str(target))
+                claude, = map(Path, maker.make('claude'))
+                codex, = map(Path, maker.make('codex'))
             stack.enter_context(patch.object(model_channels, 'adapter_for', return_value=ClaudeCodeAdapter(executable=str(claude))))
             stack.enter_context(patch.object(model_channels, 'resolve_channel_executable', return_value=str(codex)))
             with patch.object(chat_attachments, 'native_picker_available', return_value=True), \

@@ -9,6 +9,62 @@ const workReaders = workspace.slice(workspace.indexOf(' let activityConnection;'
   workspace.indexOf(' const operationErrorFallback='));
 const flow = panels.slice(panels.indexOf('const flowKey='), panels.indexOf('function inputDraft('));
 
+test('a team discussion retries its original creation and leaves the board only once', async () => {
+  const team = {data: {}, reference: {source_id: 'team'}, routeEntry: {page_id: '1atest00'}};
+  const attempts = [], opened = [];
+  let finish;
+  const create = vm.runInNewContext(workspace.slice(workspace.indexOf(' async function newDiscussion('),
+    workspace.indexOf(' function header(')) + '\nnewDiscussion', {
+    S: {localLibrary: {}}, current: () => team, matches: s => s === team, navigationTicket: () => () => true,
+    defaultChatConfig: () => ({}), crypto: require('node:crypto'), render() {}, toast() {},
+    request: async (_, body) => {
+      attempts.push(body.discussion_id);
+      if (attempts.length === 1) throw Error('Receipt lost');
+      return new Promise(resolve => { finish = resolve; });
+    },
+    referenceKey: ref => ref.source_id, deviceChatRemember() {}, openRailConversationSession: id => opened.push(id),
+  });
+  await create();
+  const retry = create();
+  await create();
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0], attempts[1]);
+  finish({session: {id: 12, public_id: '2btest00', owner_path: '/pipelines/1atest00', storage_scope: 'device',
+    context: {source_pipeline_workspace: team.reference, source_pipeline_discussion: attempts[0]}}});
+  await retry;
+  assert.deepEqual(opened, [12]);
+  assert.equal(team.discussionId, undefined);
+});
+
+test('changing the model in a team discussion sends only runtime settings', () => {
+  const host = vm.createContext({S: {channels: []}, catalogModel: () => null,
+    normalizedConversationContext: panel => ({...panel.context, context_type: 'general', intent: 'general'})});
+  vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), host);
+  const panel = {kind: 'general', id: 27, channel_id: 4, model: 'fixture', reasoning_effort: 'low',
+    context: {source_pipeline_workspace: {source_id: 'team'}, source_pipeline_discussion: 'planning'}};
+  assert.deepEqual({...host.conversationPanelConfig(panel)},
+    {channel_id: 4, model: 'fixture', reasoning_effort: 'low', extensions_enabled: false});
+  assert.equal(host.conversationPanelConfig({...panel, context: {}}).context.intent, 'general');
+});
+
+test('a failed team pause can be retried after active work stops', () => {
+  const source = workspace.slice(workspace.indexOf(' function runtimeLabelKey('), workspace.indexOf(' function boardWorkflows('));
+  const render = vm.runInNewContext(source + '\nruntimeAction', {ICON: () => ''});
+  const runtime = {status: 'pausing', active_workflow_ids: [], pause_error: 'workspace unavailable'};
+  const board = {data: {runtime}};
+  const retry = render(board, false);
+  assert.match(retry, /pipelineBoard\.retryPause/);
+  assert.match(retry, /control\('pause'\)/);
+  assert.doesNotMatch(retry, /disabled/);
+  runtime.active_workflow_ids = [17];
+  assert.match(render(board, false), /disabled/);
+  runtime.active_workflow_ids = [];
+  runtime.pause_error = '';
+  assert.match(render(board, false), /disabled/);
+  runtime.status = 'paused';
+  assert.match(render(board, false), /control\('start'\)/);
+});
+
 test('only the exact execution that supplied the current pending result moves to the heading', () => {
   const env = vm.createContext({window: {addEventListener() {}}});
   vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), env);
@@ -71,6 +127,16 @@ function fixture() {
   vm.runInContext(workReaders + flow, context);
   return {context, owner, work, pipeline, requests};
 }
+
+test('restored task detail cannot submit a pending decision or response', async () => {
+  const {context, work, requests} = fixture();
+  work.execution_blocked_by_restore = true;
+  for (const [state, action] of [['needs_approval', 'decide'], ['needs_human', 'respond']]) {
+    work.state = state;
+    await context.flow(action, 'approved');
+  }
+  assert.deepEqual(requests, []);
+});
 
 test('a confirmed continue keeps the drawer and applies the receipt before background reads', async () => {
   const {context, owner, work, pipeline, requests} = fixture();
@@ -271,6 +337,20 @@ test('background workspace reads preserve the board on failure and skip unchange
   await context.refresh({silent: true});
   assert.equal(pipeline.data.workflows[0].state, 'needs_human');
   assert.equal(paints, 1);
+});
+
+test('only the current pipeline visit can restore a tagged feedback draft', () => {
+  const {context} = fixture();
+  const start = panels.indexOf('function feedbackDraftText(');
+  vm.runInContext(panels.slice(start, panels.indexOf('\n}', start) + 2), context);
+  const draft = {response: 'Draft for the input role', feedbackVisit: 1};
+  for (const allowLegacy of [true, false]) {
+    assert.equal(context.feedbackDraftText(draft, 1, allowLegacy), draft.response);
+    assert.equal(context.feedbackDraftText(draft, 5, allowLegacy), '');
+  }
+  const legacy = {response: 'Saved before visit tracking'};
+  assert.equal(context.feedbackDraftText(legacy, 5, true), legacy.response);
+  assert.equal(context.feedbackDraftText(legacy, 5, false), '');
 });
 
 test('typing a note keeps the selected option and choosing an option keeps the note', () => {

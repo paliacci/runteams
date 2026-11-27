@@ -391,6 +391,12 @@
   const currentPanel=()=>currentEntry()&&S.conversationPanel===panel&&forPanel(panel)?.key===key&&S.surface!=='source-pipeline';
   const button=event.currentTarget;
   const items=[{label:'打开',labelKey:'employeeSettings.open',icon:'eye',fn:()=>{const target=button.isConnected?button:document.querySelector(`.bot-list-row[data-employee-key="${CSS.escape(key)}"]`);if(currentEntry()&&target)botListOpen(target);}}];
+  if(S.localLibrary&&currentPanel()&&entry.source){
+   items.push({label:'资源',labelKey:'employeeSettings.resources',icon:'folder',fn:()=>{
+    const source=currentEntry()?.source;
+    if(currentPanel()&&source)return RunTeamsCreatorAuthor.openSource(source);
+   }});
+  }
   if(currentPanel()&&window.RunTeamsCreatorWork?.hasWorkbench(panel)){
    items.push({label:'工作台',labelKey:'employeeWork.title',icon:'clipboard-check',fn:()=>{if(currentPanel())RunTeamsCreatorWork.showPanel();}});
   }
@@ -475,6 +481,6 @@
   accept(session.employee);
  }
  const sourceFor=value=>(entryFor(value)||assetEntry(value))?.source||null;
- window.RunTeamsEmployeeDirectory=Object.freeze({entryFor,assetEntry,resolveAsset,forPanel,overviewEntry,rememberSessionEntry,historyDisplay,rememberHistoryDisplay,panelReference,referenceKey,references,matches,employeePanel,status,statuses,paintStatus,rowMenu,pinnedKeys,sourceFor,refresh,refreshAfterMutation,isLoading,accept,current,assets,downloaded,downloadsReady,installations:()=>downloadsReady()?installations:[],assetIdentity,upsertAsset,open,settings,finishCreation,sessions,sessionMenu,newSession,pageRoute,openPage,workConversation,forgetConversation,reset});
+ window.RunTeamsEmployeeDirectory=Object.freeze({entryFor,assetEntry,resolveAsset,forPanel,overviewEntry,rememberSessionEntry,historyDisplay,rememberHistoryDisplay,panelReference,referenceKey,references,matches,employeePanel,status,statuses,paintStatus,rowMenu,pinnedKeys,sourceFor,refresh,refreshAfterMutation,isLoading,accept,current,assets,downloaded,downloadsReady,installations:()=>downloadsReady()?installations:[],assetIdentity,upsertAsset,open,settings,finishCreation,sessions,sessionTitle,sessionMenu,newSession,pageRoute,openPage,workConversation,forgetConversation,reset});
  window.addEventListener('runteams:business-scope-changed',reset);
 })();

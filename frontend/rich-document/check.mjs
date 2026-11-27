@@ -33,6 +33,35 @@ try{
  await act(async()=>root.render(createElement(DocumentApp,{payload:{doc},onReady:value=>editor=value})));
  assert.ok(editor);assert.ok(document.body.textContent.includes('应用甲'));checks.push('Actual BlockNote initializes and generic data table renders the supplied snapshot.');
  assert.ok(!button('编辑'));assert.ok(!button('阅读'));assert.equal(sent.filter(item=>item.type==='save').length,0);assert.equal(document.querySelector('.bn-editor').getAttribute('contenteditable'),'true');
+ const nameField=document.querySelector('.title-input');
+ const press=new window.PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerType:'mouse',button:0});
+ await act(async()=>nameField.dispatchEvent(press));
+ assert.equal(document.activeElement,nameField);assert.equal(press.defaultPrevented,false);
+ const setName=async value=>act(async()=>{
+  Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(nameField,value);
+  nameField.dispatchEvent(new window.Event('input',{bubbles:true}));
+ });
+ await act(async()=>nameField.dispatchEvent(new window.CompositionEvent('compositionstart',{bubbles:true})));
+ await setName("yan'shou");await flush();assert.equal(sent.filter(item=>item.type==='save').length,0);
+ await setName(doc.name);
+ await act(async()=>{nameField.dispatchEvent(new window.CompositionEvent('compositionend',{bubbles:true}));await new Promise(resolve=>setTimeout(resolve,1));});
+ await flush();assert.equal(sent.filter(item=>item.type==='save').length,0);
+ checks.push('A mouse press focuses the document title without cancelling caret placement. An open or cancelled IME candidate creates no save.');
+ await act(async()=>{
+  editor.setTextCursorPosition('intro','start');
+  editor.focus();
+  const view=editor.prosemirrorView;
+  const text=view.dom.querySelector('[data-id="intro"] .bn-inline-content').firstChild;
+  const clicked=view.posAtDOM(text,3);
+  assert.notEqual(view.state.selection.head,clicked);
+  document.getSelection().collapse(text,3);
+  text.parentElement.dispatchEvent(new MouseEvent('pointerup',{bubbles:true}));
+  let headAtKeydown;
+  view.dom.addEventListener('keydown',()=>{headAtKeydown=view.state.selection.head;},{once:true,capture:true});
+  view.dom.dispatchEvent(new KeyboardEvent('keydown',{key:'Control',ctrlKey:true,bubbles:true}));
+  assert.equal(headAtKeydown,clicked);
+ });
+ checks.push('A key pressed immediately after a click uses the new text selection.');
  await act(async()=>editor.updateBlock('intro',{content:'核对完成，继续观察，不新增机会。'}));
  assert.ok(document.body.textContent.includes('核对完成'));await flush();
  assert.equal(document.querySelector('[aria-label="文档名称"]').disabled,false);
@@ -138,6 +167,24 @@ try{
  let refHolder;await act(async()=>{refHolder=editor.insertBlocks([{type:'paragraph',content:[features.referenceInline(editor,'target')]}],'second','after')[0];});assert.ok(document.querySelector('.rt-reference').textContent.includes('可引用的目标'));await act(async()=>editor.updateBlock('target',{content:'目标已更新'}));assert.ok(document.querySelector('.rt-reference').textContent.includes('目标已更新'));await act(async()=>editor.removeBlocks(['target']));assert.ok(document.querySelector('.rt-reference').disabled);await act(async()=>editor.undo());assert.ok(!document.querySelector('.rt-reference').disabled);checks.push('Block references update their labels from the target and clearly show deleted targets rather than stale content.');
  const fullFragment=await fragments.captureFragment(editor,[editor.getBlock('feature-data'),editor.getBlock('feature-chart')]);assert.equal(JSON.stringify(fullFragment.sources),featureSources);const cloneSource=JSON.stringify(fullFragment);const encoded=fragments.clipboardPayload(fullFragment);assert.ok(encoded.text.includes('评论数'));assert.equal(JSON.stringify(fragments.readClipboardFragment(encoded.html)),cloneSource);assert.equal(fragments.readClipboardFragment('<p>普通粘贴</p>'),null);assert.throws(()=>fragments.readClipboardFragment('<div data-runteams-fragment="!broken"></div>'));checks.push('The clipboard envelope round-trips full data blocks and sources, while ordinary HTML keeps the default paste path.');
  const conflict={...fullFragment,sources:{sample:{label:'不同证据',data:[{'应用':'新项目','评论数':1}]}}};const cloned=fragments.cloneFragment(conflict,bridge.editorContext(editor).getSources(),doc.id);assert.notEqual(cloned.blocks[0].id,'feature-data');assert.notEqual(cloned.blocks[0].props.source,'sample');assert.equal(cloned.blocks[0].props.source,cloned.blocks[1].props.source);assert.notEqual(cloned.blocks[0].props.dataKey,'linked-key');assert.equal(cloned.blocks[0].props.dataKey,cloned.blocks[1].props.dataKey);assert.equal(JSON.stringify(fullFragment),cloneSource);checks.push('Paste remaps conflicting source keys, block IDs and data-link keys without mutating originals or breaking related chart/table bindings.');
+ const {updateLinkedData}=await server.ssrLoadModule('/src/data-model.js');
+ const nested={...fullFragment,blocks:[{id:'group',type:'columns',children:fullFragment.blocks.map((b,i)=>({
+  id:'col-'+i,type:'column',children:[{...b,props:{...b.props,dataKey:i?'legacy-chart-key':''}}]
+ }))}]};
+ const copyPair=()=>fragments.cloneFragment(nested,fullFragment.sources,doc.id).blocks[0];
+ const firstPair=copyPair(),secondPair=copyPair(),members=group=>group.children.map(col=>col.children[0]);
+ const nestedEditor={document:[...nested.blocks,firstPair,secondPair],transact:fn=>fn(),updateBlock:id=>updated.push(id)};
+ let updated=[];
+ for(const group of nestedEditor.document){
+  for(const block of members(group)){
+   updated=[];updateLinkedData(nestedEditor,block,model);
+   assert.deepEqual(updated,members(group).map(b=>b.id));
+   assert.equal(block.props.source,'sample');
+  }
+ }
+ const combined=fragments.cloneFragment({...nested,blocks:[firstPair,secondPair]},fullFragment.sources,doc.id);
+ assert.notEqual(members(combined.blocks[0])[0].props.dataKey,members(combined.blocks[1])[0].props.dataKey);
+ checks.push('Source-backed template and clipboard copies isolate edits while each nested chart stays linked to its table.');
  const refsFragment={...fullFragment,documentId:'source-doc',blocks:[{id:'target-copy',type:'paragraph',content:'复制目标'},{id:'block-ref-copy',type:'reference',props:{documentId:'source-doc',blockId:'target-copy',label:'复制目标'}},{id:'inline-ref-copy',type:'paragraph',content:[{type:'blockReference',props:{documentId:'other-doc',blockId:'target-copy',label:'另一个文档'}}]}]};const mappedRefs=fragments.cloneFragment(refsFragment,{},'destination-doc');assert.equal(mappedRefs.blocks[1].props.blockId,mappedRefs.blocks[0].id);assert.equal(mappedRefs.blocks[1].props.documentId,'destination-doc');assert.equal(mappedRefs.blocks[2].content[0].props.documentId,'other-doc');assert.equal(mappedRefs.blocks[2].content[0].props.blockId,'target-copy');checks.push('Copied block references follow copied targets; a matching block ID in another document is never retargeted.');
 
  const beforePaste=editor.document.length;await act(async()=>fragments.insertFragment(editor,fullFragment,'second'));assert.equal(editor.document.length,beforePaste+2);await act(async()=>editor.undo());assert.equal(editor.document.length,beforePaste);assert.equal(JSON.stringify(bridge.editorContext(editor).getSources()),featureSources);checks.push('Whole-block paste is one undo action and preserves the immutable source evidence.');
@@ -171,5 +218,37 @@ try{
  assert.ok(button('添加行'));
  assert.equal(sent.filter(item=>item.type==='save').length,savesBeforeLanguageChange);
  checks.push('Changing the host language updates editor and data-block controls without saving or translating existing content.');
+ await act(async()=>root.unmount());
+ root=createRoot(document.getElementById('test-root'));
+ const ref=(type,documentId)=>({type,props:{documentId,blockId:'target',label:'Original'}});
+ const referenceDoc={...doc,id:126,document_root_id:123,document_revision_ids:[123,124,125,126],
+  content:JSON.stringify({...record,blocks:[
+   {id:'target',type:'paragraph',content:'Current target'},
+   {id:'legacy',...ref('reference','124')},
+   {id:'links',type:'paragraph',content:[ref('blockReference','125'),ref('blockReference','999')]}
+  ]})};
+ await act(async()=>root.render(createElement(DocumentApp,{payload:{doc:referenceDoc},onReady:value=>editor=value})));
+ const refs=[...document.querySelectorAll('.rt-reference')];
+ assert.deepEqual(refs.map(b=>b.title),['跳转到引用内容','跳转到引用内容','打开引用的文档']);
+ assert.deepEqual(refs.map(b=>b.textContent),['Current target','Current target','Original']);
+ assert.equal(features.referenceInline(editor,'target').props.documentId,'123');
+ const referenceFragment=await fragments.captureFragment(editor,editor.document);
+ const clonedRefs=fragments.cloneFragment(referenceFragment,{},456).blocks;
+ assert.equal(clonedRefs[1].props.blockId,clonedRefs[0].id);
+ assert.equal(clonedRefs[1].props.documentId,'456');
+ assert.equal(clonedRefs[2].content.find(n=>n.props?.documentId==='999').props.blockId,'target');
+ checks.push('Block and inline references follow the document across revisions and copies, including when another document has the same block ID.');
+ await act(async()=>editor.setTextCursorPosition('target','end'));
+ // jsdom lacks ClipboardEvent. ProseMirror constructs an empty paste event when applying plain text.
+ globalThis.ClipboardEvent??=dom.window.Event;
+ const externalPaste=new ClipboardEvent('paste',{bubbles:true,cancelable:true});
+ Object.defineProperty(externalPaste,'clipboardData',{value:{
+  types:['text/plain'],getData:type=>type==='text/plain'?'第一行\r\nSecond line':''
+ }});
+ await act(async()=>editor.domElement.dispatchEvent(externalPaste));
+ const pasted=editor.document.map(block=>block.content?.map?.(part=>part.text||'').join(''));
+ assert.ok(pasted.some(text=>text?.endsWith('第一行')));
+ assert.ok(pasted.includes('Second line'));
+ checks.push('Pasting external plain text preserves both lines of a Windows clipboard payload.');
  console.log(JSON.stringify({checks,visualAcceptance:false,nativeKeyboardOrDragAcceptance:false},null,2));
 }finally{if(root)await act(async()=>root.unmount());await server.close();dom.window.close();}

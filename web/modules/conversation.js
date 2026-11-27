@@ -789,7 +789,7 @@ function botConversationBody(m,index,surface,chatId=null){
 async function copyConversationMessage(surface,index,button){const message=_conversationMsg(surface,index),text=String(message?.text||'');if(!text)return;try{await navigator.clipboard.writeText(message.role==='bot'&&typeof RunTeamsReplyContent!=='undefined'?RunTeamsReplyContent.plainText(text):text);conversationCopied(button);}catch(error){toast('无法复制。请手动选择要复制的文字。','err','conversationDetail.copyFailed');}}
 
 /* module-function:editConversationMessage */
-function editConversationMessage(surface,index){const message=_conversationMsg(surface,index);if(!message)return;const panel=surface==="panel"?S.conversationPanel:null;if(surface==="chat"?S.chatBusy:panel?.busy)return toast("请等助手完成当前工作后再编辑。","info","conversationDetail.editBusy");if(!message.id)return toast("这条消息尚未保存，暂时无法从这里重新开始。","info","conversationDetail.editUnsaved");confirmModal("从这条消息重新开始？","重新发送时，这条消息及后续对话会被替换。已执行的任务和智能体团队，以及文件改动都会保留。",()=>{const capabilities=(message.capabilities||[]).map(item=>({...item})),restored=conversationDraftFromMessage(message.text,capabilities,message.metadata?.folder_refs),draft=restored.text,attachments=[...(message.attachments||[]).map(item=>({...item,localId:`rewind-${surface}-${item.id}`,reuseId:item.id})),...restored.folders];clearConversationAttachments(surface);setConversationAttachments(surface,attachments);setConversationCapabilities(surface,capabilities);setConversationDraftValue(surface,draft);if(surface==="panel"){panel.messages=panel.messages.slice(0,index);panel.editRewind={messageId:message.id};}else{S.chatMsgs=S.chatMsgs.slice(0,index);S.chatRewind={messageId:message.id};}render();toast("修改消息，然后重新发送。","info","conversationDetail.editReady");requestAnimationFrame(()=>{const box=conversationInputElement(surface);if(box){setConversationInputValue(box,draft,capabilities);box.focus();restoreConversationSelection(surface,draft.length);}});},false,{
+function editConversationMessage(surface,index){const message=_conversationMsg(surface,index);if(!message)return;const panel=surface==="panel"?S.conversationPanel:null;if(panel?.localTurnRecovery)return toast("请先核对上一条消息。","info","conversationDetail.checkPreviousFirst");if(surface==="chat"?S.chatBusy:panel?.busy)return toast("请等助手完成当前工作后再编辑。","info","conversationDetail.editBusy");if(!message.id)return toast("这条消息尚未保存，暂时无法从这里重新开始。","info","conversationDetail.editUnsaved");confirmModal("从这条消息重新开始？","重新发送时，这条消息及后续对话会被替换。已执行的任务和智能体团队，以及文件改动都会保留。",()=>{const capabilities=(message.capabilities||[]).map(item=>({...item})),restored=conversationDraftFromMessage(message.text,capabilities,message.metadata?.folder_refs),draft=restored.text,attachments=[...(message.attachments||[]).map(item=>({...item,localId:`rewind-${surface}-${item.id}`,reuseId:item.id})),...restored.folders];clearConversationAttachments(surface);setConversationAttachments(surface,attachments);setConversationCapabilities(surface,capabilities);setConversationDraftValue(surface,draft);if(surface==="panel"){panel.messages=panel.messages.slice(0,index);panel.editRewind={messageId:message.id};}else{S.chatMsgs=S.chatMsgs.slice(0,index);S.chatRewind={messageId:message.id};}render();toast("修改消息，然后重新发送。","info","conversationDetail.editReady");requestAnimationFrame(()=>{const box=conversationInputElement(surface);if(box){setConversationInputValue(box,draft,capabilities);box.focus();restoreConversationSelection(surface,draft.length);}});},false,{
   titleKey:"conversationDetail.rewindTitle",messageKey:"conversationDetail.rewindMessage",
   action:"编辑消息",actionKey:"conversationDetail.editMessage",cancelKey:"trash.cancel",closeKey:"conversationDetail.close"
 });}
@@ -882,6 +882,110 @@ function conversationFailureCopy(text,copyOverride=''){
 /* module-function:conversationHasConfirmedReply */
 function conversationHasConfirmedReply(messages,userMessageId){const index=(messages||[]).findIndex(message=>message.role==='user'&&userMessageId!=null&&String(message.id)===String(userMessageId));if(index<0)return false;for(const message of messages.slice(index+1)){if(message.role==='user'){if(message.metadata?.question_request_id)continue;break;}if(message.id&&(message.metadata?.trace?.complete===true||message.trace?.complete===true))return true;}return false;}
 
+/* module-function:conversationLocalTurnMarkup */
+function conversationLocalTurnMarkup(recovery){
+  if(!recovery)return "";
+  const {checking,absent}=recovery;
+  const [key,copy]=checking?["employeeWork.checkingMessage","正在核对上一条消息…"]
+    :absent?["conversationDetail.previousNotSent","上一条消息未发送。当前草稿已保留。"]
+    :recovery.readFailed?["employeeWork.messageCheckFailed","无法核对上一条消息。"]
+    :recovery.accepted?["conversationDetail.previousReplyPending","上一条消息已发送，回复尚未确认。"]
+    :["employeeWork.sendingUnconfirmed","尚未确认上一条消息是否已发送。"];
+  const status=`<span role="status" data-app-i18n="${key}">${copy}</span>`;
+  const actions=absent
+    ?`<button type="button" class="btn ghost sm" data-recovery-action="restore" data-app-i18n="conversationDetail.restorePreviousDraft" onclick="checkConversationLocalTurn(this)">恢复原草稿</button>
+       <button type="button" class="btn ghost sm" data-recovery-action="discard" data-app-i18n="conversationDetail.discardPreviousDraft" onclick="checkConversationLocalTurn(this)">舍弃原草稿</button>`
+    :`<button type="button" class="btn ghost sm" data-recovery-action="check" aria-disabled="${!!checking}" data-app-i18n="employeeWork.checkMessage" onclick="checkConversationLocalTurn(this)">核对状态</button>`;
+  return `<div class="creator-send-pending" data-local-turn-recovery="${esc(recovery.operationId)}">${status}${actions}</div>`;
+}
+
+/* module-function:checkConversationLocalTurn */
+async function checkConversationLocalTurn(button){
+  const panel=S.conversationPanel,recovery=panel?.localTurnRecovery;
+  if(!recovery||panel.busy||recovery.checking||!button.isConnected
+    ||button.closest("[data-local-turn-recovery]")?.dataset.localTurnRecovery!==recovery.operationId)return;
+  const generation=conversationQueueGeneration(),action=button.dataset.recoveryAction;
+  const current=()=>conversationQueueGeneration()===generation&&panel.localTurnRecovery===recovery;
+  const visible=()=>S.conversationPanel===panel;
+  const notice=()=>document.querySelector("[data-local-turn-recovery]");
+  const updateNotice=()=>{
+    if(!visible())return;
+    const old=notice(),action=old?.contains(document.activeElement)&&document.activeElement.dataset.recoveryAction;
+    if(!old)return;
+    old.outerHTML=conversationLocalTurnMarkup(recovery);
+    const next=notice();
+    RunTeamsLocale.apply(next);
+    if(action)(next.querySelector(`[data-recovery-action="${action}"]`)||next.querySelector("button"))?.focus({preventScroll:true});
+  };
+  if(!recovery.absent){
+    recovery.checking=true;updateNotice();
+    try{
+      const saved=await api(`/api/chat/${panel.id}`,"GET",undefined,{readCurrent:true});
+      if(!current())return;
+      if(!Array.isArray(saved.messages)||typeof saved.active_turn?.active!=="boolean")throw new Error("Invalid conversation history");
+      recovery.readFailed=false;
+      const matches=message=>message.metadata?.local_turn_id===recovery.operationId;
+      const user=saved.messages.find(message=>message.role==="user"&&matches(message));
+      const reply=saved.messages.find(message=>message.role==="bot"&&matches(message));
+      if(!user&&(recovery.accepted||saved.active_turn.active))return;
+      panel.messages=saved.messages.map(storedConversationMessage);
+      panel.draft=saved.draft||panel.draft;
+      panel.identity=saved.context?.identity||panel.identity;
+      panel.status=saved.status||panel.status;
+      if(user&&!recovery.accepted){
+        recovery.accepted=true;
+        if(recovery.queuedId){conversationQueueAccepted("panel",panel,recovery.queuedId);delete recovery.queuedId;}
+        else panel.editRewind=null;
+        recovery.draft?.attachments.forEach(item=>{if(item.preview)URL.revokeObjectURL(item.preview);});
+        recovery.draft=null;
+      }else if(!user){
+        recovery.absent=true;
+        const queued=panel.messageQueue?.items.find(item=>item.id===recovery.queuedId);
+        if(queued){queued.uncertain=false;conversationQueueSave("panel",panel);}
+      }
+      recovery.hasReply=!!reply;
+    }catch(error){
+      if(current())recovery.readFailed=true;
+      return;
+    }finally{
+      recovery.checking=false;
+      if(current())updateNotice();
+    }
+  }
+  if(!current())return;
+  const editor=visible()?conversationInputElement("panel"):null;
+  const active=document.activeElement,editorFocused=active===editor,buttonFocused=notice()?.contains(active);
+  const selection=editorFocused?conversationSelectionOffsets(editor):null;
+  const draft=recovery.absent?recovery.draft:null;
+  const hasDraft=!!(panel.input?.trim()||panel.attachments?.length||panel.capabilities?.length||panel.example_materials);
+  if(draft&&action!=="discard"&&hasDraft){
+    if(action==="restore")toast("请清空当前草稿后再恢复原草稿。","info","conversationDetail.clearBeforeRestore");
+  }else if(recovery.absent||recovery.hasReply){
+    if(draft&&action!=="discard"){
+      const {missingAttachments,...restored}=draft;
+      Object.assign(panel,restored);
+      if(missingAttachments&&visible())toast("部分附件需要重新添加。","info","conversationDetail.restorePreviousAttachments");
+    }
+    else if(draft){
+      draft.attachments.forEach(item=>{if(item.preview)URL.revokeObjectURL(item.preview);});
+      panel.editRewind=null;
+    }
+    delete panel.localTurnRecovery;
+  }
+  captureConversationPanelDraft({panel,fromState:true});
+  if(visible()){
+    render();
+    const box=conversationInputElement("panel");
+    if(editorFocused||buttonFocused&&!panel.localTurnRecovery)box?.focus({preventScroll:true});
+    else if(buttonFocused){
+      const next=notice();
+      (next?.querySelector(`[data-recovery-action="${action}"]`)||next?.querySelector("button"))?.focus({preventScroll:true});
+    }
+    if(selection)restoreConversationSelection("panel",selection.start,selection.end);
+    if(recovery.hasReply){RunTeamsAssetOverview.refreshKnowledgeAfterTurn(panel);void syncConversationWork(true);}
+  }
+}
+
 /* module-function:retryFailedConversationMessage */
 function retryFailedConversationMessage(surface,index){
   const panel=surface==="panel"?S.conversationPanel:null,messages=surface==="panel"?(panel?.messages||[]):S.chatMsgs;
@@ -910,7 +1014,7 @@ function conversationMessages(messages,options={}){
     if(m.role==="debug")return `<div class="conversation-debug-state-label" role="separator"><span>${esc(m.text)}</span></div>`;
     if(m.role==="user"){
       const capabilities=m.capabilities||[],{text,paths}=conversationSplitFolders(m.text,m.metadata?.folder_refs);
-      const files=chatMessageAttachments([...(m.attachments||[]),...paths.map(path=>({kind:"folder_path",path,name:conversationFolderName(path)}))],chatId);
+      const files=chatMessageAttachments([...(m.attachments||[]),...paths.map(path=>({kind:"folder_path",path,name:conversationFolderName(path)}))],chatId,m.state==="sending");
       const extensions=chatMessageCapabilities(capabilities),summary=m.metadata?.question_summary;
       const content=[
         summary?`<div class="cmessage-question-summary" title="${esc(summary)}">${esc(summary)}</div>`:"",
@@ -928,6 +1032,17 @@ function conversationMessages(messages,options={}){
 
 /* module-function:conversationThinkingElapsed */
 function conversationThinkingElapsed(startedAt){const started=Number(startedAt)||Date.now(),seconds=Math.max(0,Math.floor((Date.now()-started)/1000));return {seconds,label:`正在处理 ${agentTraceDuration({durationSec:seconds})}`};}
+
+/* module-function:refreshSentConversationMessage */
+function refreshSentConversationMessage(message,index,surface,chatId){
+  const row=document.querySelector(`[data-local-message="${message.localId}"]`);
+  if(!row||index<0)return;
+  const template=document.createElement("template");
+  template.innerHTML=conversationMessages([{...message,originalIndex:index}],{chatId,surface});
+  const replacement=template.content.querySelector("[data-local-message]");
+  row.replaceWith(replacement);
+  RunTeamsLocale.apply(replacement);
+}
 
 /* module-function:conversationThinking */
 function conversationThinking(label="",startedAt=Date.now()){
@@ -1020,8 +1135,28 @@ function chatFileCard(item,chatId,body,extraClass=""){
   return `<button type="button" class="${classes}" data-reveal-attachment="/api/chat/${chatId}/attachment/${item.id}/reveal" onclick="revealChatAttachment(this)">${body}</button>`;
 }
 
+function previewChatImageAttachment(button){
+  const source=button.querySelector("img");
+  if(!source)return;
+  const title=source.alt||RunTeamsLocale.t('workRecordDetail.imagePreview',{},'图片预览');
+  const host=openChildDialog({className:'conversation-image-preview',title,
+    attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"`,
+    closeLabelKey:'workRecordDetail.closePreview',manageFocus:true,
+    body:'<p role="alert" hidden data-app-i18n="workRecordDetail.fileFailed">无法读取文件</p>'});
+  const image=document.createElement('img'),error=host.querySelector('[role="alert"]');
+  image.alt=source.alt;
+  image.addEventListener('error',()=>{image.hidden=true;error.hidden=false;},{once:true});
+  host.querySelector('.conversation-image-preview .mb').prepend(image);
+  image.src=source.currentSrc||source.src;
+  host.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
+    event.preventDefault();event.stopPropagation();closeChildDialog();
+  });
+  RunTeamsLocale.apply(host);
+}
+
 /* module-function:chatMessageAttachments */
-function chatMessageAttachments(items,chatId=S.chatId){
+function chatMessageAttachments(items,chatId=S.chatId,pending=false){
   if(!items.length)return "";
   const markup=items.map(item=>{
     if(item.kind==="folder_path")return `<span class="cmessage-file folder" title="${esc(item.path)}">${ICON("folder")}<span><b>${esc(item.name)}</b></span></span>`;
@@ -1029,12 +1164,19 @@ function chatMessageAttachments(items,chatId=S.chatId){
       const folder=item.local_kind==="folder";
       return chatFileCard(item,chatId,`${ICON(folder?"folder":"doc")}<span><b lang="${/[\u3400-\u9fff]/.test(item.name)?"zh":"en"}">${esc(item.name)}</b><small data-app-i18n="localReference.${folder?"folderDetail":"fileDetail"}">${folder?"文件夹":"文件"} · 仅在这台电脑使用</small></span>`,"local-reference");
     }
-    const url=chatAttachmentUrl(item,chatId);
-    if(item.kind==="image"&&url)return `<a class="cmessage-image" href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="${esc(item.name)}"></a>`;
+    const url=pending?(item.preview||""):chatAttachmentUrl(item,chatId);
+    if(item.kind==="image"&&url){
+      const thumbnail=`<img src="${esc(url)}" alt="${esc(item.name)}">`;
+      if(globalThis.chrome?.webview)return `<button type="button" class="cmessage-image" aria-haspopup="dialog" onclick="previewChatImageAttachment(this)">${thumbnail}</button>`;
+      return `<a class="cmessage-image" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${thumbnail}</a>`;
+    }
     const folder=item.kind==="folder",copy=folder?conversationAttachmentFolderCopy(item):null;
-    const detail=copy?`<small data-app-i18n="${copy.key}" data-app-i18n-vars="${esc(JSON.stringify(copy.vars))}">${esc(copy.text)}</small>`:url?`<small>${esc(formatFileSize(item.size))}</small>` :`<small data-app-i18n="conversationAttachment.unavailable" data-app-i18n-vars="${esc(JSON.stringify({size:formatFileSize(item.size)}))}">附件不可用 · ${esc(formatFileSize(item.size))}</small>`;
+    const detail=copy?`<small data-app-i18n="${copy.key}" data-app-i18n-vars="${esc(JSON.stringify(copy.vars))}">${esc(copy.text)}</small>`
+      :url?`<small>${esc(formatFileSize(item.size))}</small>`
+      :pending?'<small data-app-i18n="conversationQueue.sending">正在发送…</small>'
+      :`<small data-app-i18n="conversationAttachment.unavailable" data-app-i18n-vars="${esc(JSON.stringify({size:formatFileSize(item.size)}))}">附件不可用 · ${esc(formatFileSize(item.size))}</small>`;
     const body=`${ICON(folder?"folder":"doc")}<span><b>${esc(item.name)}</b>${detail}</span>`;
-    return chatFileCard(item,chatId,body,folder?"folder":url?"":"unavailable");
+    return chatFileCard(item,chatId,body,folder?"folder":url||pending?"":"unavailable");
   }).join("");
   return `<div class="cmessage-files">${markup}</div>`;
 }
@@ -1056,10 +1198,12 @@ function conversationSplitFolders(text,refs){
   let body="",at=0;
   for(const ref of refs){
     const {start,end}=ref||{};
-    if(!Number.isInteger(start)||!Number.isInteger(end)||start<at||start>=end||end>characters.length||characters[start]!=="/")continue;
+    if(!Number.isInteger(start)||!Number.isInteger(end)||start<at||start>=end||end>characters.length)continue;
+    const path=characters.slice(start,end).join("");
+    if(!conversationIsFolderPath(path))continue;
     const gap=characters.slice(at,start).join("");
     if(!paths.length||gap!=="\n")body+=gap;
-    paths.push(characters.slice(start,end).join(""));
+    paths.push(path);
     at=end;
   }
   if(!paths.length)return {text:value,paths};
@@ -1109,15 +1253,22 @@ function conversationCapabilityMarker(id){return CAPABILITY_MARKER_OPEN+id+CAPAB
 
 const CONVERSATION_FOLDER_MARKER_RE=/\uE002([^\uE002\uE003]+)\uE003/g;
 
+function conversationIsFolderPath(path){
+  return !path.includes("\0") && /^(?:\/|[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(path);
+}
+
 function conversationFolderPath(encodedPath){
   try{
     const path=decodeURIComponent(encodedPath);
-    return path.startsWith("/")&&!path.includes("\0")?path:"";
+    return conversationIsFolderPath(path) ? path : "";
   }
   catch{return "";}
 }
 
-function conversationFolderName(path){return path.replace(/\/+$/,"").split("/").pop()||path;}
+function conversationFolderName(path){
+  const separator = path.startsWith("/") ? "/" : /[\\/]/;
+  return path.split(separator).filter(Boolean).pop() || path;
+}
 
 function conversationFolderDraftAttachment(path){
   return {kind:"folder_path",path,name:conversationFolderName(path),localId:`folder-${Date.now()}-${Math.random().toString(36).slice(2)}`};
@@ -1378,7 +1529,7 @@ async function conversationDrop(event,surface){
   event.preventDefault();event.currentTarget.classList.remove("dragging");
   if(S.workspaceStartup?.pending)return;
   if(conversationSupportsLocalReferences(surface)){
-    if(event.isTrusted)await readConversationLocalReferenceEvent(surface,"drop");
+    if(event.isTrusted)await readConversationLocalReferenceEvent(surface,"drop",event.dataTransfer?.files);
     return;
   }
   addConversationFiles(surface,event.dataTransfer&&event.dataTransfer.files);
@@ -1618,7 +1769,7 @@ async function sendChat(options={}){
   const pending=queued?(queued.folders||[]):S.chatAttachments.slice(),files=pending.filter(x=>x.kind!=="folder_path"),pendingCapabilities=queued?[]:conversationCapabilitiesForSend("chat",rawDraft),annotatedMessage=conversationMessageFromDraft(rawDraft,pendingCapabilities,folderRefs,conversationFolderAttachments(pending)),firstPipelineRequest=S.chatMode==="pipeline-create"&&S.chatId==="new"&&hasUserText,msg=firstPipelineRequest&&!/^\s*(?:请)?(?:帮我)?创(?:建|造)(?:一个|一支)?智能体团队/.test(annotatedMessage)?`创建智能体团队：${annotatedMessage}`:annotatedMessage,attachmentTokens=files.filter(x=>x.pickToken).map(x=>x.pickToken),startedAsNew=S.chatId==="new",activityContextAtSend=typeof RunTeamsChatActivity==='undefined'?'':RunTeamsChatActivity.context(S);let uploads,accepted=false,out=null,createdSession=false,attempted=false,completed=false,configurationRequired=false;
   try{uploads=(typeof RunTeamsCreatorWork==='undefined'?null:RunTeamsCreatorWork.pendingInput(S.chatId)?.attachments)||await Promise.all(files.filter(x=>x.file).map(readChatFile));}catch(e){toast(e.message||"无法读取附件。请重新添加。","err",e.messageKey||(!e.message?"composer.attachmentRead":undefined),e.messageVars);return;}
   if(!conversationRuntimeReady("chat")){conversationSyncSendState("chat");return;}
-  const sent={role:"user",ts:new Date().toISOString(),text:annotatedMessage,metadata:conversationFolderSendFields(folderRefs),state:"sending",localId:"m"+Date.now()+Math.random().toString(16).slice(2),capabilities:pendingCapabilities,attachments:files.map(x=>({id:x.localId,name:x.name,size:x.size,mime_type:x.mime_type,kind:x.kind,local_kind:x.local_kind,grant_id:x.grant_id,preview:x.preview}))},live=newLiveAgentMessage("chat-live-");
+  const sent={role:"user",ts:new Date().toISOString(),text:annotatedMessage,metadata:conversationFolderSendFields(folderRefs),state:"sending",localId:"m"+Date.now()+Math.random().toString(16).slice(2),capabilities:pendingCapabilities,attachments:files.map(x=>({id:x.localId,name:x.name,size:x.size,mime_type:x.mime_type,kind:x.kind,file_count:x.file_count,local_kind:x.local_kind,grant_id:x.grant_id,preview:x.preview}))},live=newLiveAgentMessage("chat-live-");
   S.chatMsgs.push(sent,live);if(!queued){S.chatAttachments=[];S.chatCapabilities=[];S.chatDraft="";}S.chatBusy=true;S.chatCanSteer=false;S.chatStopping=false;S.chatStopRequested=false;S.chatActivity="";render();requestAnimationFrame(scrollChat);let cancelled=false;
   try{
     if(S.chatId==="new"){ const r=await api("/api/conversations","POST",{kind:"general",...S.chatCfg}); if(r.error)throw new Error(r.error); S.chatId=r.session.id;if(queueOwner.id!==S.chatId){const oldQueueKey=String(queueOwner.id);delete S.chatMessageQueues[oldQueueKey];queueOwner.id=S.chatId;S.chatMessageQueues[String(S.chatId)]=queueOwner;if(queueOwner.messageQueue?.items.length){const saved=S.conversationPanelDrafts[`chat:${oldQueueKey}`];if(saved?.queue)delete saved.queue;conversationQueueSave("chat",queueOwner);}}createdSession=true; }
@@ -1626,7 +1777,7 @@ async function sendChat(options={}){
     if(folderAtSend)await RunTeamsWorkFolders.bind(S.chatId,folderAtSend);
     const rewind=queued?null:S.chatRewind,reuseAttachmentIds=files.filter(x=>x.reuseId).map(x=>x.reuseId);
     attempted=true;await (typeof RunTeamsCreatorWork==='undefined'?streamApi:RunTeamsCreatorWork.send)("/api/chat/"+S.chatId+"/stream",{message:msg,...conversationFolderSendFields(folderRefs,msg.length-annotatedMessage.length),attachments:uploads,attachment_tokens:attachmentTokens,local_asset_ids:files.filter(x=>x.kind==="local_asset"&&!x.reuseId).map(x=>x.grant_id),capabilities:pendingCapabilities,rewind_message_id:rewind&&rewind.messageId,reuse_attachment_ids:reuseAttachmentIds},event=>{
-      if(event.type==="accepted"){accepted=true;if(typeof RunTeamsChatActivity!=='undefined')RunTeamsChatActivity.started(S,queueOwner.id,activityContextAtSend);if(queued)conversationQueueAccepted("chat",queueOwner,queued.id);if(!queued)S.chatRewind=null;sent.id=event.message_id;sent.state="sent";sent.attachments=(event.attachments||[]).map(x=>({...x}));sent.capabilities=event.capabilities||pendingCapabilities;pending.forEach(x=>{if(x.preview)URL.revokeObjectURL(x.preview);});if(startedAsNew)activateCreatedChat();else updatePendingChatMessage(sent.localId,"sent");if(S.chatStopRequested)api(`/api/chat/${S.chatId}/cancel`,"POST",{}).catch(()=>{});}
+      if(event.type==="accepted"){accepted=true;if(typeof RunTeamsChatActivity!=='undefined')RunTeamsChatActivity.started(S,queueOwner.id,activityContextAtSend);if(queued)conversationQueueAccepted("chat",queueOwner,queued.id);if(!queued)S.chatRewind=null;sent.id=event.message_id;sent.state="sent";sent.attachments=(event.attachments||[]).map(x=>({...x}));sent.capabilities=event.capabilities||pendingCapabilities;pending.forEach(x=>{if(x.preview)URL.revokeObjectURL(x.preview);});if(startedAsNew)activateCreatedChat();else if(String(S.chatId)===String(queueOwner.id))refreshSentConversationMessage(sent,S.chatMsgs.indexOf(sent),"chat",S.chatId);if(S.chatStopRequested)api(`/api/chat/${S.chatId}/cancel`,"POST",{}).catch(()=>{});}
       else if(event.type==="steer_accepted"){conversationSteerAccepted("chat",event);}else if(event.type==="agent_event"){if(S.chatStopRequested)return;if(event.event?.kind==="turn_control"){S.chatCanSteer=!!event.event.can_steer;conversationSyncSendState("chat");return;}applyAgentStreamEvent(live,event.event);if(event.event?.message)conversationQuestionAnswerMessage("chat",event.event.message,null,event.event.prefix_message);refreshLiveAgentMessage(live,"chat");}
       else if(event.type==="result")out=event;
       else if(event.type==="cancelled")cancelled=true;
@@ -1775,7 +1926,9 @@ async function loadOlderConversationMessages(){
     if(result.error)throw Object.assign(new Error(result.error),{code:result.code});
     if(!Array.isArray(result.messages)||typeof result.messages_page?.has_more!=='boolean'||result.messages_page.has_more!==!!result.messages_page.next_cursor||result.messages_page.next_cursor===cursor)throw new Error('较早的消息没有载入');
     const ids=new Set(panel.messages.map(item=>Number(item.id)));
-    panel.messages=[...result.messages.filter(item=>!ids.has(Number(item.id))).map(storedConversationMessage),...panel.messages];
+    const editId=panel.editRewind?.messageId;
+    const earlier=result.messages.filter(item=>!ids.has(Number(item.id))&&(!editId||Number(item.id)<editId));
+    panel.messages=[...earlier.map(storedConversationMessage),...panel.messages];
     panel.historyPage=result.messages_page;panel.historyReset=false;
   }catch(error){if(S.conversationPanel===panel){panel.historyError=error.message||'较早的消息没有载入';panel.historyReset=error.code==='invalid_cursor';}}
   finally{panel.historyLoading=false;if(S.conversationPanel===panel)render();}
@@ -1941,7 +2094,14 @@ function adoptCreatedEmployeeConversation(panel,session,expectedGeneration){
 
 
 /* module-function:conversationPanelConfig */
-function conversationPanelConfig(panel=S.conversationPanel){return panel?{channel_id:panel.channel_id,model:panel.model,reasoning_effort:catalogModel(S.channels.find(c=>String(c.id)===String(panel.channel_id)),panel.model)?normalizedEffort(S.channels.find(c=>String(c.id)===String(panel.channel_id)),panel.model,panel.reasoning_effort):panel.reasoning_effort,extensions_enabled:false,...(panel.kind==="general"?{context:conversationContext(panel)}:{})}:{};}
+function conversationPanelConfig(panel=S.conversationPanel){
+  if(!panel)return {};
+  const channel=S.channels.find(c=>String(c.id)===String(panel.channel_id));
+  const config={channel_id:panel.channel_id,model:panel.model,reasoning_effort:catalogModel(channel,panel.model)?normalizedEffort(channel,panel.model,panel.reasoning_effort):panel.reasoning_effort,extensions_enabled:false};
+  // Existing team conversations keep their server-owned workspace and discussion binding.
+  if(panel.kind==="general"&&!(panel.id&&panel.context?.source_pipeline_workspace))config.context=conversationContext(panel);
+  return config;
+}
 
 /* module-function:conversationPanelModelItems */
 function conversationPanelModelItems(panel=S.conversationPanel){normalizeConversationModelConfig(panel);return chatModelItems(conversationPanelConfig(panel));}
@@ -2144,13 +2304,13 @@ function conversationQueueSave(surface,owner=conversationQueueOwner(surface)){
   const key=surface==='panel'?conversationPanelDraftKey(owner):`chat:${owner.id}`,queue=conversationQueueSnapshot(owner),saved=S.conversationPanelDrafts[key]||{};
   if(surface==='panel'){saved.input=owner.input||'';saved.attachments=(owner.attachments||[]).map(serializableConversationDraftAttachment).filter(Boolean);saved.capabilities=serializableConversationDraftValue(owner.capabilities||[],[]);}
   if(queue)S.conversationPanelDrafts[key]={...saved,queue,saved_at:Date.now()};
-  else if(saved.queue){delete saved.queue;if(!saved.input&&!saved.attachments?.length&&!saved.capabilities?.length)delete S.conversationPanelDrafts[key];}
+  else if(saved.queue){delete saved.queue;if(!saved.input&&!saved.attachments?.length&&!saved.capabilities?.length&&!saved.localTurnRecovery)delete S.conversationPanelDrafts[key];}
   saveConversationPanelDrafts();
 }
 function conversationQueuePreviewText(value){return String(value||'').replace(/[ \t\r\n]+$/,'');}
 function conversationQueueMarkup(surface){
   const q=conversationQueueState(surface);if(!q?.items.length)return '';
-  const busy=surface==='panel'?S.conversationPanel?.busy:S.chatBusy,blocked=q.items.some(item=>item.uncertain);
+  const busy=surface==='panel'?S.conversationPanel?.busy:S.chatBusy,blocked=q.items.some(item=>item.uncertain)||!!conversationQueueOwner(surface)?.localTurnRecovery;
   const items=q.items.map((item,index)=>{
     const sending=q.sending===item.id,vars=esc(JSON.stringify({index:index+1}));
     const editText=q.editText??item.text;
@@ -2220,14 +2380,14 @@ function conversationQueueDelete(surface,id){
   const q=conversationQueueState(surface);if(!q||q.sending===id)return;q.items=q.items.filter(item=>item.id!==id);
   if(q.editing===id){delete q.editing;delete q.editText;}conversationQueueSave(surface);conversationQueuePaint(surface);if(!q.paused)void conversationQueueDrain(surface);
 }
-function conversationQueueResume(surface){const q=conversationQueueState(surface);if(!q||q.items.some(item=>item.uncertain))return;q.paused=false;void conversationQueueDrain(surface);}
+function conversationQueueResume(surface){const owner=conversationQueueOwner(surface),q=conversationQueueState(surface,owner);if(!q||owner.localTurnRecovery||q.items.some(item=>item.uncertain))return;q.paused=false;void conversationQueueDrain(surface,owner);}
 function conversationQueueAccepted(surface,owner,id){
   const q=conversationQueueState(surface,owner);q.items=q.items.filter(item=>item.id!==id);q.accepted=id;
   conversationQueueSave(surface,owner);if(surface!=='panel'||S.conversationPanel===owner)conversationQueuePaint(surface);
 }
 async function conversationQueueDrain(surface,owner=conversationQueueOwner(surface)){
   const q=conversationQueueState(surface,owner),busy=surface==='panel'?owner?.busy:S.chatBusy;
-  if(!q||q.generation!==conversationQueueGeneration()||q.paused||q.sending||q.editing||busy||!q.items.length||S.workspaceStartup?.pending)return;
+  if(!q||q.generation!==conversationQueueGeneration()||q.paused||q.sending||q.editing||busy||!q.items.length||S.workspaceStartup?.pending||owner?.localTurnRecovery)return;
   if(typeof RunTeamsCreatorWork!=='undefined'&&RunTeamsCreatorWork.hasPending(owner.id)){q.paused=true;return;}
   if(surface!=='panel'&&String(S.chatId)!==String(owner.id))return;
   if(q.items[0].uncertain){q.paused=true;return;}
@@ -2259,7 +2419,7 @@ function conversationRuntimeReady(surface,panel=null){
 }
 function conversationSendDisabled(surface,busy,value){
   const owner=(surface==="panel"?S.conversationPanel:S),hasText=!!String(value||"").replace(CAPABILITY_MARKER_RE,"").trim();
-  if(S.workspaceStartup?.pending||owner?.steerSending)return true;
+  if(S.workspaceStartup?.pending||owner?.steerSending||owner?.localTurnRecovery)return true;
   if(!busy&&surface==='panel'&&conversationEmployeeGuidance(owner)?.unconfirmed)return true;
   if(!busy&&surface==='panel'&&typeof conversationEmployeeAssetMissing==='function'&&conversationEmployeeAssetMissing(owner))return true;
   if(!busy&&!conversationRuntimeReady(surface))return true;
@@ -2354,11 +2514,19 @@ async function conversationSubmit(surface,send){
   if(conversationSendDisabled(surface,!!busy,conversationInputValue(conversationInputElement(surface)))){conversationSyncSendState(surface);return;}
   if(busy){if(conversationQueueEnabled())return conversationQueueEnqueue(surface);if(conversationCanSteer(surface))return conversationSteer(surface);return;}
   const queue=conversationQueueState(surface);if(queue?.items.length){if(!conversationQueueEnqueue(surface))return;return conversationQueueResume(surface);}
-  const messages=panel?(panel.messages||[]):(S.chatMsgs||[]),beforeCount=messages.length;
+  const messages=panel?(panel.messages||[]):(S.chatMsgs||[]),beforeCount=messages.length,previousFailure=messages.at(-1);
   const text=conversationInputValue(conversationInputElement(surface)),attachments=conversationAttachments(surface).slice(),capabilities=conversationCapabilities(surface).map(item=>({...item}));
   await send();
   if((surface==="panel"&&S.conversationPanel!==panel))return;
   const after=panel?(panel.messages||[]):(S.chatMsgs||[]),added=after.slice(beforeCount),failure=added.find(message=>message.ephemeral);
+  const retry=previousFailure?.retryAccepted===false&&previousFailure.retryDraft;
+  if(retry&&after[beforeCount-1]===previousFailure&&added.some(message=>message.role==="user"&&message.id)
+    &&retry.text.trim()===text.trim()&&retry.attachments.length===attachments.length
+    &&retry.attachments.every((item,index)=>item===attachments[index])
+    &&JSON.stringify(retry.capabilities)===JSON.stringify(capabilities)){
+    after.splice(beforeCount-1,1);
+    render();
+  }
   if(!failure)return;
   if(added.some(message=>message.role==="user")){failure.retryAccepted=true;return;}
   failure.retryDraft={text,attachments,capabilities};

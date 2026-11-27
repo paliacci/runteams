@@ -3,7 +3,7 @@
 Commands and occurrences have durable identities. Admission uses the existing
 work transaction/event ledger; recovery only looks up that original admission.
 """
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +14,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from runteams_core.foundation.errors import Cancelled
+from runteams_core.foundation.regular_files import sqlite_file_uri
 
 from runteams_core.storage import device_data
 from runteams_core.automation.automation_time import checked_device_schedule
@@ -21,6 +22,10 @@ from runteams_core.foundation.contracts import ContractError
 from runteams_core.authoring.definition_contracts import validate_definition, select_work_unit, validate_work_parameters
 
 DIRECTORY = 'employee-schedules'
+TRASH_REASONS = {
+    'employee': '该员工已被移入垃圾箱，本次未创建工作。',
+    'pipeline': '该员工所属团队均在垃圾箱，本次未创建工作。',
+}
 DATABASE = 'schedules.sqlite3'
 _lock = threading.RLock()
 
@@ -102,7 +107,7 @@ class EmployeeSchedules:
                 yield None
                 return
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            c = sqlite3.connect(self.path, timeout=10)
+            c = sqlite3.connect(sqlite_file_uri(self.path), uri=True, timeout=10)
             c.row_factory = sqlite3.Row
             try:
                 if not c.execute("SELECT 1 FROM sqlite_master WHERE name='binding'").fetchone():
@@ -370,13 +375,15 @@ class EmployeeSchedules:
                 self.edit_employee(c, row, data['value'], asset)
             elif action == 'reschedule':
                 self.reschedule(c, row, data['value'])
+            elif action == 'resolve':
+                if row is None:
+                    raise ContractError('请选择原自动化。')
+                self.resolve_interrupted(c, identifier, data['value'])
             else:
                 if row is None or data['value'] is not None:
                     raise ContractError('请选择原自动化。')
                 if action == 'run':
                     self.fire(c, row, 'manual:' + data['operation_id'])
-                elif action == 'resolve':
-                    c.execute("UPDATE occurrences SET status='cancelled',reason='用户核对后结束本次记录，原工作未重做。' WHERE schedule_id=? AND status='interrupted'", (identifier,))
                 else:
                     enabled = action == 'resume'
                     following = next_run(row['schedule_kind'], row['interval_sec'], json.loads(row['schedule'])) if enabled else ''
@@ -387,6 +394,24 @@ class EmployeeSchedules:
             result = {'id': identifier, 'operation_id': data['operation_id']}
             c.execute('INSERT INTO commands VALUES(?,?,?)', (data['operation_id'], request, canonical(result)))
             return result
+
+    def is_interrupted(self, run):
+        return run['status'] == 'interrupted'
+
+    def resolve_interrupted(self, connection, schedule_id, value):
+        message = '请重新打开运行记录，核对要处理的那一次运行。'
+        if not isinstance(value, dict) or set(value) != {'run_id'}:
+            raise ContractError(message)
+        run_id = value['run_id']
+        if type(run_id) is not int or not 0 < run_id <= 2**63 - 1:
+            raise ContractError(message)
+        run = connection.execute(
+            'SELECT id,status,workflow_id FROM occurrences WHERE schedule_id=? AND id=?',
+            (schedule_id, run_id)).fetchone()
+        if run is None or not self.is_interrupted(run):
+            raise ContractError(message)
+        connection.execute("UPDATE occurrences SET status='cancelled',reason='用户核对后结束本次记录，原工作未重做。' "
+                           "WHERE schedule_id=? AND id=?", (schedule_id, run_id))
 
     def reschedule(self, connection, row, value):
         if row is None or not isinstance(value, dict) or set(value) != {'schedule_kind', 'interval_sec', 'schedule'}:
@@ -410,6 +435,10 @@ class EmployeeSchedules:
                 c.execute("UPDATE occurrences SET status='cancelled',reason='计划已暂停或更新，原触发未受理。' WHERE id=?",(row['id'],))
 
     def fire(self, c, row, scheduled):
+        from runteams_core.employees.employee_directory import source_reference_trash_kind
+        kind = source_reference_trash_kind(json.loads(row['reference']))
+        if kind:
+            raise ContractError(TRASH_REASONS[kind])
         if c.execute("SELECT 1 FROM occurrences WHERE schedule_id=? AND status IN ('queued','running','waiting','blocked','interrupted')", (row['id'],)).fetchone():
             raise ContractError('这项自动化还有未完成或需要核对的运行。')
         c.execute("INSERT INTO occurrences(schedule_id,scheduled_for,operation_id,status,snapshot) VALUES(?,?,?,'queued',?)",
@@ -485,6 +514,16 @@ class EmployeeSchedules:
         events = core.repository.events('employee-schedule:' + operation)
         return next((e['data_json'] for e in events if e['type'] == 'employee_schedule.admitted'), None)
 
+    def skip_trashed_employee(self, connection, job, reference):
+        from runteams_core.employees.employee_directory import source_reference_trash_kind
+        kind = source_reference_trash_kind(reference)
+        if not kind:
+            return False
+        connection.execute("UPDATE occurrences SET status='skipped',reason=? WHERE id=? "
+                           "AND status IN ('queued','running') AND chat_id IS NULL AND workflow_id IS NULL",
+                           (TRASH_REASONS[kind], job['id']))
+        return True
+
     def execute(self, job, cancel_event=None):
         device_data.check(self.scope)
         if not self.dispatch_allowed(job['schedule_id']):
@@ -492,11 +531,14 @@ class EmployeeSchedules:
             return
         if cancel_event is not None and cancel_event.is_set():
             raise Cancelled('本次运行已取消。')
-        with self.connection() as c:
+        snap = json.loads(job['snapshot'])
+        reference = json.loads(snap['reference'])
+        with self.connection(write=True) as c:
             row=c.execute('SELECT status FROM occurrences WHERE id=?',(job['id'],)).fetchone()
             if row is None or row['status'] not in ('queued','running'):return
-        snap = json.loads(job['snapshot'])
-        asset = employee(snap['employee_id'], json.loads(snap['reference']))
+            if self.skip_trashed_employee(c, job, reference):
+                return
+        asset = employee(snap['employee_id'], reference)
         if 'runtime_source' in asset:
             from runteams_core.employees.source_employee_runtime import prepare, employee as source_employee
             package = prepare(json.loads(snap['reference']), job['operation_id'], cancel=cancel_event)
@@ -631,7 +673,7 @@ def verify(directory, scope, *, schedule_directory=DIRECTORY, pipeline=False):
         return
     if path.is_symlink() or path.parent.is_symlink():
         raise ContractError('自动化备份路径无效。')
-    with sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True) as c:
+    with closing(sqlite3.connect(sqlite_file_uri(path) + '?mode=ro', uri=True)) as c:
         if c.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
             raise ContractError('自动化备份损坏。')
         row = c.execute('SELECT version,scope FROM binding').fetchone()
@@ -664,7 +706,8 @@ def snapshot(source, destination, scope, check, *, schedule_directory=DIRECTORY,
     verify(source, scope, schedule_directory=schedule_directory, pipeline=pipeline)
     target = Path(destination) / schedule_directory / DATABASE
     target.parent.mkdir(mode=0o700)
-    with sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True) as original, sqlite3.connect(target) as copy:
+    with (closing(sqlite3.connect(sqlite_file_uri(path) + '?mode=ro', uri=True)) as original,
+          closing(sqlite3.connect(sqlite_file_uri(target), uri=True)) as copy):
         original.backup(copy)
     target.chmod(0o600)
     check()
@@ -675,6 +718,6 @@ def quarantine_restored(directory, *, schedule_directory=DIRECTORY):
     path = Path(directory) / schedule_directory / DATABASE
     if not path.exists():
         return
-    with sqlite3.connect(path) as c:
+    with closing(sqlite3.connect(sqlite_file_uri(path), uri=True)) as c, c:
         c.execute("UPDATE schedules SET enabled=0,next_run_at='',revision=revision+1")
         c.execute("UPDATE occurrences SET status='interrupted',reason='从备份恢复，请核对原工作，不会自动重做。' WHERE status IN ('queued','running','waiting')")

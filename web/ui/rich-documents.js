@@ -34,7 +34,7 @@
  function main(state){
   state.richToken||=crypto.randomUUID();state.richAccount||=workspaceAccountCacheToken();
   const title=documentDisplayTitle(state.doc);
-  return `<main class="environment-page doc-reader-page rich-document-page"><header class="doc-reader-bar" oncontextmenu="documentReaderMoreMenu(event)">${documentReaderBackMarkup(state.doc)}<div class="doc-reader-bar-copy"><span class="doc-reader-bar-title" id="doc_bar_title"${documentReaderTitleAttributes(title)}>${esc(title.title)}</span></div><div class="doc-reader-actions" id="doc_reader_actions">${documentReaderActionsMarkup(state.doc)}</div></header><div class="rich-document-layout"><aside class="rich-document-outline-slot${S.docOutlineCollapsed?' is-collapsed':''}" id="rich_document_outline_slot"><nav class="doc-reader-outline open rich-document-outline${S.docOutlineCollapsed?' is-collapsed':''}" id="rich_document_outline" aria-label="文档大纲" data-app-i18n-aria-label="documentReader.outline">${outlineMarkup(state)}</nav></aside><div class="rich-document-body">${frame(state.richToken)}</div><div class="doc-reader-versions-slot ${S.docVersionsOpen?'':'is-hidden'}" id="doc_reader_versions_slot"><nav class="doc-reader-versions" id="doc_reader_versions" aria-label="历史版本" data-app-i18n-aria-label="employeeHistory.title">${documentReaderVersionsMarkup()}</nav></div></div></main>`;
+  return `<main class="environment-page doc-reader-page rich-document-page"><header class="doc-reader-bar" oncontextmenu="documentReaderMoreMenu(event)">${documentReaderBackMarkup(state.doc)}<div class="doc-reader-bar-copy"><span class="doc-reader-bar-title" id="doc_bar_title"${documentReaderTitleAttributes(title)}>${esc(title.title)}</span></div><div class="doc-reader-actions" id="doc_reader_actions">${documentReaderActionsMarkup(state.doc)}</div></header><div id="doc_reader_stale">${documentReaderStaleMarkup()}</div><div class="rich-document-layout"><aside class="rich-document-outline-slot${S.docOutlineCollapsed?' is-collapsed':''}" id="rich_document_outline_slot"><nav class="doc-reader-outline open rich-document-outline${S.docOutlineCollapsed?' is-collapsed':''}" id="rich_document_outline" aria-label="文档大纲" data-app-i18n-aria-label="documentReader.outline">${outlineMarkup(state)}</nav></aside><div class="rich-document-body">${frame(state.richToken)}</div><div class="doc-reader-versions-slot ${S.docVersionsOpen?'':'is-hidden'}" id="doc_reader_versions_slot"><nav class="doc-reader-versions" id="doc_reader_versions" aria-label="历史版本" data-app-i18n-aria-label="employeeHistory.title">${documentReaderVersionsMarkup()}</nav></div></div></main>`;
  }
  function reportMarkup(doc,id){
   const key=workspaceAccountCacheToken()+':'+id+':'+doc.revision;
@@ -56,12 +56,17 @@
   if(state.richSaving)return state.richSaving;
   const account=workspaceAccountCacheToken();
   const run=(async()=>{
-   let ok=false;
+   let ok=false,awaitingReceipt=false;
    try{
     if(state.doc.content_model!=='rich-document'||!state.doc.editable||state.doc.is_current_revision===false)throw Error('这份文档当前不能编辑。');
+    awaitingReceipt=true;
     const response=await api('/api/core/documents/'+Number(state.doc.id),'POST',{content_model:'rich-document',name:data.name,document:data.document,base_revision:data.base_revision});
     if(S.docReader!==state||account!==workspaceAccountCacheToken()||!frame.isConnected)return false;
-    if(response?.error||response?.conflict)throw Error(response.error||'文档已变化，请重新打开后核对。');
+    if(response?.error||response?.conflict)throw Object.assign(Error(response.error||'文档已变化，请重新打开后核对。'),{status:response.conflict?409:response.status,code:response.code});
+    if(!Number.isSafeInteger(response?.id)||response.id<1||!Number.isSafeInteger(response.revision)||response.revision<1)throw Error('尚未确认保存结果，请重试确认。');
+    awaitingReceipt=false;
+    if(response.device_page_ids)deviceChatRemember({device_page_ids:response.device_page_ids});
+    if(response.id!==state.doc.id)state.revisions=[];
     state.doc={...state.doc,...response};state.text=JSON.stringify(data.document);if(state.richProtocol!==2)state.richDirty=false;state.saveStatus='saved';state.saveError='';
     const title=document.getElementById('doc_bar_title');
     if(title){
@@ -72,8 +77,14 @@
      RunTeamsLocale.apply(title);
     }
     post(frame,'saved',{request_id:data.request_id,revision:response.revision});ok=true;loadDocumentRevisions(state.doc);
-   }catch(error){if(S.docReader===state&&account===workspaceAccountCacheToken()){state.saveStatus='error';state.saveError=error.message||'保存失败，请重试。';post(frame,'saved',{request_id:data.request_id,error:state.saveError});}}
-   finally{const wait=pending.get(state.richToken);if(wait&&state.richProtocol!==2){pending.delete(state.richToken);wait.done(ok);}}
+   }catch(error){
+    if(S.docReader===state&&account===workspaceAccountCacheToken()){
+     const rejected=error.status>=400&&error.status<500&&error.status!==408&&error.code!=='mutation_outcome_unknown';
+     state.saveStatus='error';state.saveError=error.message||'保存失败，请重试。';
+     post(frame,'saved',{request_id:data.request_id,error:state.saveError,unconfirmed:awaitingReceipt&&!rejected});
+    }
+   }
+   finally{const wait=pending.get(state.richToken);if(wait&&(!ok||state.richProtocol!==2)){pending.delete(state.richToken);wait.done(ok);}}
    return ok;
   })();state.richSaving=run;try{return await run;}finally{if(state.richSaving===run)state.richSaving=null;}
  }
@@ -131,8 +142,18 @@
  }
  function portableDelivery(doc,filename){
   if(doc.schema!=='runteams.rich-document/1'||!Array.isArray(doc.blocks))throw Error('Invalid document');
-  const clean=name=>String(name).replace(/[/\\:\u0000-\u001f\u007f]/g,'_').replace(/^\.+|\.+$/g,'').slice(0,160)||'document';
-  const title=clean(filename.replace(/\.json$/i,'')).replace(/\.md$/i,'')||'document';
+  function clean(name){
+   let component=String(name).replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g,'_').replace(/^[ .]+|[ .]+$/g,'');
+   if(component.length>160){
+    const dot=component.lastIndexOf('.');
+    const extension=dot>0&&component.length-dot<160?component.slice(dot):'';
+    component=component.slice(0,160-extension.length).replace(/[\uD800-\uDBFF]$/,'').replace(/[ .]+$/,'')+extension;
+   }
+   if(!component)return 'document';
+   const stem=component.split('.',1)[0].trimEnd();
+   return /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³])$/i.test(stem)?'_'+component:component;
+  }
+  const title=clean(filename.replace(/\.json$/i,'').replace(/\.md$/i,''));
   const files=new Map(),utf8=new TextEncoder();
   const ref=p=>`[${p.label||p.blockId}](runteams://document/${p.documentId}#${p.blockId})`;
   function inline(value){

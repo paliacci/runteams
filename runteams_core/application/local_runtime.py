@@ -4,6 +4,7 @@ Personal chats and verified SDK employee conversations share this native host.
 Pipeline admission retains its independent owner.
 """
 from contextlib import contextmanager, nullcontext
+from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
 import os
@@ -68,6 +69,14 @@ class LocalRuntime:
                     if op and not self.completed(row['chat_id'], op):
                         self.finish(row['chat_id'], op, stopped=True,
                                     system_notice={'kind': 'stopped', 'text': '上次对话因应用退出而中断，可以继续发送。'})
+
+    def work_active(self):
+        if self.active or self.source_builds or self.employee_jobs:
+            return True
+        if self._schedules and self._schedules.busy():
+            return True
+        return any(host and (host.turns or host.connection_requests or host.connection_calls)
+                   for host in (self._employee_mcp, self._pipeline_mcp))
 
     def schedule_host(self):
         with self.lock:
@@ -137,7 +146,11 @@ class LocalRuntime:
         with self.lock:
             if self._browser_work is None:
                 from runteams_core.work.hosts.browser_work_host import BrowserWorkHost
-                self._browser_work=BrowserWorkHost(self.work_router(),lambda:('local-library',self.app.binding.library_id,self.app.backups.generation))
+                # Local work has no organization workspace. Keep the library
+                # generation in the client identity so restore invalidates it.
+                self._browser_work=BrowserWorkHost(self.work_router(),
+                    lambda: ('local-library', self.app.binding.library_id, '', self.app.backups.generation),
+                    asset_host=self.app.work_frame_host)
         return self._browser_work.call(body,origin)
 
     def retire_employee_services(self):
@@ -214,12 +227,12 @@ class LocalRuntime:
                         with self.scope():
                             core=self.work_core()
                             with core.repository.audit_context(actor_id=self.app.binding.library_id,source='executor'):
+                                retried_deadline = None
                                 while not self.closing:
                                     claimed=core.claim_workflow(identifier)
                                     if claimed is None:
                                         # An edited queued card keeps a short grace period. Keep
                                         # its existing worker wake until due; never claim it early.
-                                        from datetime import datetime, timezone
                                         with core.repository.read_snapshot() as connection:
                                             due=connection.execute('SELECT state,available_at FROM workflow_runs WHERE id=?',
                                                                    (identifier,)).fetchone()
@@ -228,7 +241,14 @@ class LocalRuntime:
                                             if 0 < delay <= 6:
                                                 core._cancel_event(identifier,reset=True).wait(delay)
                                                 continue
+                                            # The deadline may pass between the atomic claim and
+                                            # this read. Retry once, even if a different admission
+                                            # rule still prevents this ready row from running.
+                                            if delay <= 0 and retried_deadline != due['available_at']:
+                                                retried_deadline = due['available_at']
+                                                continue
                                         break
+                                    retried_deadline = None
                                     try:core.execute_claimed_workflow(claimed,core.runtime())
                                     except Exception as error:
                                         from runteams_core.employees.employee_chat_work import finish, snapshot
@@ -283,11 +303,7 @@ class LocalRuntime:
             raise RuntimeError('源码构建仍在停止，运行锁保持。')
         if not self.picker_lock.acquire(timeout=15):
             raise RuntimeError('资料选择仍在结束，运行锁保持。')
-        try:
-            from runteams_core.conversations import chat_attachments
-            chat_attachments.discard_native_selections(self.app.binding.scope)
-        finally:
-            self.picker_lock.release()
+        self.picker_lock.release()
         self.lease.rollback()
         self.lease.close()
         self.lease = None
@@ -581,11 +597,12 @@ class LocalRuntime:
                 directory['items'].extend(self.work_core().page_ids())
                 return directory
             if method == 'GET' and path == '/api/chats':
+                from runteams_core.pipelines.pipeline_chat_binding import directory_rows
                 from runteams_core.storage import device_data
                 from runteams_core.employees.employee_session_view import public_session, work_session_record
                 rows = self.store.list_chats(device_only=True)
                 rows = [{**row,'context':json.loads(row.get('context_json') or '{}')} for row in rows]
-                rows = [row for row in rows if (row['subject_type'] == 'workspace' or work_session_record(row)) and row['scope_type'] == 'global' and not row['context'].get('source_pipeline_workspace')]
+                rows = directory_rows(row for row in rows if (row['subject_type'] == 'workspace' or work_session_record(row)) and row['scope_type'] == 'global')
                 rows = [row for row in rows if row.get('kind') == 'general' or self.source_chat(row)]
                 return {'chats': [public_session(dict(row, public_id=device_data.public_id(row['id'])), include_background=False) for row in rows]}
             if method == 'POST' and path == '/api/conversations':

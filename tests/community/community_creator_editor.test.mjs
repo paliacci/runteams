@@ -2,6 +2,60 @@ import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {setup} from './creator_author_fixture.cjs';
+test('unreadable pending source points to its original conversation and cannot be restored',async()=>{
+ const e=setup();await e.author.open();
+ const state=e.author.current(),opened=[];
+ state.pendingAuthoring=[
+  {session_id:11,state:'interrupted',changes:[],error:'source validation failed',
+   conversation:{title_source:'manual',title:'Draft review'}},
+  {session_id:12,state:'running'},
+ ];
+ e.context.closeDetailWorkspace=()=>{e.S.sel=null;};
+ e.context.RunTeamsEmployeeDirectory={sessionTitle:row=>row.title};
+ e.context.openRailConversationSession=(id,options)=>opened.push([id,options.device,options.readCurrent]);
+ e.author.decorateHeader();e.header().extras.actions.find(a=>a.id==='recovery').onPress();
+ const body=e.dialog().body;
+ assert.match(body,/aria-labelledby="creator_recovery_11"/);
+ assert.match(body,/Draft review/);
+ assert.match(body,/aria-labelledby="creator_recovery_12"/);
+ assert.match(body,/employeeResource\.repairRequired/);
+ assert.match(body,/source validation failed/);
+ assert.match(body,/openRecoveryChat\(11\)/);
+ assert.doesNotMatch(body,/noDifferences|recoverAuthoring\(|openRecoveryChat\(12\)/);
+ const previous=e.calls.length;
+ await e.author.recoverAuthoring(11);await e.author.recoverAuthoring(12);
+ assert.equal(e.calls.length,previous);
+ e.author.openRecoveryChat(12);e.author.openRecoveryChat(99);e.author.openRecoveryChat(11);
+ assert.deepEqual(opened,[[11,true,true]]);
+ assert.equal(e.dialog(),null);
+});
+test('interrupted source changes can be reviewed and recovered from the resource header',async()=>{
+ const e=setup();
+ const changes=[{kind:'modified',path:'employees/soul.md'}];
+ let pending=[7,9].map(session_id=>({session_id,state:'interrupted',changes}));
+ let revision=e.id;
+ e.setRespond(async(path,options)=>{
+  if(path.endsWith('/workspace'))return {ok:true,json:async()=>({revision,source:{files:e.files},pending_authoring:pending})};
+  if(path.endsWith('/recovery')){
+   const body=JSON.parse(options.body);
+   assert.deepEqual(body,{session_id:pending[0].session_id,base_revision:revision});
+   pending=pending.slice(1);
+   revision='r-'+createHash('sha256').update(String(body.session_id)).digest('hex');
+   return {ok:true,json:async()=>({revision})};
+  }
+  return e.defaultRespond(path,options);
+ });
+ await e.author.open();e.author.decorateHeader();
+ const action=e.header().extras.actions.find(item=>item.id==='recovery');
+ action.onPress();assert.match(e.dialog().body,/employees\/soul\.md/);
+ await e.author.recoverAuthoring(7);
+ assert.doesNotMatch(e.dialog().body,/recoverAuthoring\(7\)/);
+ assert.match(e.dialog().body,/recoverAuthoring\(9\)/);
+ await e.author.recoverAuthoring(9);e.author.decorateHeader();
+ assert.equal(e.dialog(),null);
+ assert.ok(!e.header().extras.actions.some(item=>item.id==='recovery'));
+ action.onPress();assert.equal(e.dialog(),null);
+});
 test('same editor uses captured library generation and never reads official publications',async()=>{
  const e=setup();await e.author.open();assert.equal(e.author.current().file.content,'original source');
  assert.ok(e.calls.length>=5);for(const {path,options} of e.calls){assert.equal(options.headers['X-RunTeams-Library'],'library');assert.equal(options.headers['X-RunTeams-Library-Generation'],'generation-1');assert.equal(options.headers['X-RunTeams-Device-Scope'],undefined);assert.doesNotMatch(path,/publication|configuration/);}

@@ -5,8 +5,9 @@ import {createAutosave} from './autosave.js';
 import {BlockNoteSchema,defaultBlockSpecs,defaultInlineContentSpecs} from '@blocknote/core';
 import {extendedBlocks,blockReference} from './extended-blocks.jsx';
 import {EditorTools} from './editor-tools.jsx';
-import {registerEditor,locateBlock,walkBlocks} from './editor-context.js';
+import {registerEditor,locateBlock,walkBlocks,resolveDocumentReferences} from './editor-context.js';
 import {handleFragmentPaste,exportRecord} from './fragments.js';
+import {saveAsset} from './asset-store.js';
 import {request} from './host-bridge.js';
 import {en,zh} from '@blocknote/core/locales';
 import {EditorLanguage,useCopy,useEditorError} from './editor-locale.js';
@@ -59,7 +60,11 @@ function AutoText({value,...props}){
  const ref=useRef(null);
  useEffect(()=>{const node=ref.current;if(!node)return;const fit=()=>{node.style.height='auto';node.style.height=node.scrollHeight+'px';};fit();let width=node.clientWidth;const observer=new ResizeObserver(()=>{if(node.clientWidth!==width){width=node.clientWidth;fit();}});observer.observe(node);return()=>observer.disconnect();},[]);
  useEffect(()=>{const node=ref.current;if(node){node.style.height='auto';node.style.height=node.scrollHeight+'px';}},[value]);
- return <textarea {...props} rows={1} ref={ref} value={value}/>;
+ function focusForMouse(event){
+  // Give WebView2's IME the field before the first click positions the caret.
+  if(event.pointerType==='mouse'&&event.button===0)event.currentTarget.focus({preventScroll:true});
+ }
+ return <textarea {...props} rows={1} ref={ref} value={value} onPointerDown={focusForMouse}/>;
 }
 function Metric({block,editor,editable,source}){
  const copy=useCopy();
@@ -83,7 +88,7 @@ function Widget({block,editor}){
 }
 const spec=(type,propSchema)=>createReactBlockSpec({type,propSchema,content:'none'},{render:Widget})();
 const schema=BlockNoteSchema.create({inlineContentSpecs:{...defaultInlineContentSpecs,blockReference},blockSpecs:{...extendedBlocks,...Object.fromEntries(Object.entries(defaultBlockSpecs).filter(([t])=>['paragraph','heading','bulletListItem','numberedListItem','checkListItem','toggleListItem','quote','codeBlock','table','divider'].includes(t))),
- markdown:spec('markdown',{text:{default:''}}),dataTable:spec('dataTable',{source:{default:''},title:{default:''},data:{default:''},dataKey:{default:''}}),barChart:spec('barChart',{source:{default:''},title:{default:''},x:{default:''},y:{default:''},data:{default:''},chartType:{default:'bar'},unit:{default:''},dataKey:{default:''}}),jsonData:spec('jsonData',{source:{default:''},title:{default:''}}),metric:spec('metric',{label:{default:''},value:{default:''}})}});
+ markdown:spec('markdown',{text:{default:''}}),dataTable:spec('dataTable',{source:{default:''},title:{default:''},data:{default:''},dataKey:{default:''},linkMode:{default:''}}),barChart:spec('barChart',{source:{default:''},title:{default:''},x:{default:''},y:{default:''},data:{default:''},chartType:{default:'bar'},unit:{default:''},dataKey:{default:''},linkMode:{default:''}}),jsonData:spec('jsonData',{source:{default:''},title:{default:''}}),metric:spec('metric',{label:{default:''},value:{default:''}})}});
 function exportJSON(title,value){const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=title+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function RichEditor({doc,record,embedded,theme,onReady}){
  const copy=useCopy(),errorCopy=useEditorError();
@@ -102,24 +107,95 @@ function RichEditor({doc,record,embedded,theme,onReady}){
   return Object.defineProperties({},descriptors);
  },[]);
  const editor=useCreateBlockNote({schema,dictionary,initialContent:record.blocks,placeholders:{default:'',emptyDocument:''},pasteHandler:handleFragmentPaste},[]);
+ useEffect(()=>{
+  if(!editing)return;
+  let pending=false;
+  const pointerUp=event=>{pending=!!editor.domElement?.contains(event.target);};
+  const selectionChanged=event=>{if(event.target===document)pending=false;};
+  const beforeKey=event=>{
+   if(!pending||event.target!==editor.domElement||event.isComposing||editor.prosemirrorView.composing)return;
+   // WebView2 can deliver a shortcut before the pointer's queued selectionchange.
+   // Let the editor read the native selection before it chooses a block.
+   document.dispatchEvent(new Event('selectionchange'));
+  };
+  document.addEventListener('pointerup',pointerUp,true);
+  document.addEventListener('selectionchange',selectionChanged);
+  document.addEventListener('keydown',beforeKey,true);
+  return ()=>{
+   document.removeEventListener('pointerup',pointerUp,true);
+   document.removeEventListener('selectionchange',selectionChanged);
+   document.removeEventListener('keydown',beforeKey,true);
+  };
+ },[editor,editing]);
  const normalized=useRef(false);
  // Normalize once before mounting the view, equally for readers and editors.
  if(!normalized.current){normalized.current=true;const reserved=new Set();walkBlocks(editor.document,b=>reserved.add(b.id));for(const block of [...editor.document])if(block.type==='markdown'){try{const parsed=editor.tryParseMarkdownToBlocks(block.props.text);if(parsed.length){const identify=(items,path=[])=>items.forEach((item,index)=>{const position=[...path,index];if(!path.length&&!index)item.id=block.id;else{let id=block.id+':text:'+position.join('-');while(reserved.has(id))id+='-n';item.id=id;reserved.add(id);}if(item.children?.length)identify(item.children,position);});identify(parsed);editor.replaceBlocks([block.id],parsed);}}catch{/* Retain unsupported content verbatim. */}}}
  const [title,setTitle]=useState(doc.name),[state,setState]=useState('saved'),[error,setError]=useState(''),[insertOpen,setInsertOpen]=useState(false);
  const titleRef=useRef(doc.name),saver=useRef(null),sourcesRef=useRef(record.sources),active=useRef(true);
+ const composing=useRef(null);
  const [sources,setSources]=useState(record.sources),[tool,setTool]=useState(null),[featureError,setFeatureError]=useState(''),[exportError,setExportError]=useState('');
  const current=()=>({name:titleRef.current,document:{schema:SCHEMA,blocks:editor.document,sources:sourcesRef.current}});
  useEffect(()=>{
   saver.current=createAutosave({revision:doc.revision,initial:current(),write:value=>send('save',value),status:(value,message='')=>{setState(value);setError(message);},clean:dirty=>send('dirty',{dirty})});
+  // WebView2 exposes the IME candidate as editor content until it is accepted or cancelled.
+  // Keep the last committed snapshot available to an already scheduled save.
+  let afterComposition;
+  const compositionStart=event=>{
+   if(editing&&(event.target.matches?.('.title-input')||editor.domElement?.contains(event.target))){
+    if(afterComposition!==undefined){clearTimeout(afterComposition);afterComposition=undefined;changed();}
+    composing.current=event.target;
+   }
+  };
+  const compositionEnd=event=>{
+   if(composing.current!==event.target)return;
+   composing.current=null;
+   clearTimeout(afterComposition);
+   afterComposition=setTimeout(()=>{afterComposition=undefined;changed();},0);
+  };
+  document.addEventListener('compositionstart',compositionStart,true);
+  document.addEventListener('compositionend',compositionEnd,true);
+  document.addEventListener('focusout',compositionEnd,true);
   const listener=e=>{if(e.source!==parent||e.origin!==location.origin||e.data?.channel!=='runteams-rich-document/1'||e.data.token!==location.hash.slice(1))return;if(e.data.type==='save-request'){if(e.data.flush_id)saver.current.before(()=>send('flushed',{flush_id:e.data.flush_id,ok:true}));else saver.current.flush();}if(e.data.type==='saved')saver.current.acknowledge(e.data);if(e.data.type==='header-action'){if(e.data.action==='export')void exportDocument();if(e.data.action==='retry-save'&&editing)saver.current.retry();}};
   const keydown=e=>{if(editing&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saver.current.flush();}};
   const openBlock=e=>saver.current.before(()=>send('open-block',{document_id:e.detail.documentId,block_id:e.detail.blockId}));
+  const fileDropTarget=event=>{
+   if(!event.dataTransfer?.types.includes('Files'))return false;
+   event.preventDefault();
+   event.stopPropagation();
+   return editing&&editor.isEditable&&editor.domElement?.contains(event.target);
+  };
+  const dragover=event=>{
+   if(!event.dataTransfer?.types.includes('Files'))return;
+   event.dataTransfer.dropEffect=fileDropTarget(event)?'copy':'none';
+  };
+  const drop=async event=>{
+   if(!fileDropTarget(event))return;
+   const files=Array.from(event.dataTransfer.files);
+   if(!files.length)return;
+   const target=event.target.closest('[data-node-type="blockContainer"]');
+   const id=target?.dataset.id||editor.getTextCursorPosition().block.id;
+   setFeatureError('');
+   try{
+    const blocks=[];
+    for(const file of files){
+     const asset=await saveAsset(file);
+     if(!active.current||!editor.isEditable||!editor.getBlock(id))return;
+     const type=asset.type.startsWith('image/')?'image':asset.type.startsWith('video/')?'video':'file';
+     blocks.push({type,props:{assetId:asset.id,name:asset.name,mime:asset.type}});
+    }
+    editor.insertBlocks(blocks,id,'after');
+   }catch(error){if(active.current)setFeatureError(error.message);}
+  };
   window.addEventListener('runteams-open-block',openBlock);window.addEventListener('message',listener);window.addEventListener('keydown',keydown);send('dirty',{dirty:false});
-  return()=>{active.current=false;saver.current.dispose();window.removeEventListener('runteams-open-block',openBlock);window.removeEventListener('message',listener);window.removeEventListener('keydown',keydown);};
+  window.addEventListener('dragover',dragover,true);window.addEventListener('drop',drop,true);
+  return()=>{active.current=false;saver.current.dispose();clearTimeout(afterComposition);
+   document.removeEventListener('compositionstart',compositionStart,true);document.removeEventListener('compositionend',compositionEnd,true);
+   document.removeEventListener('focusout',compositionEnd,true);
+   window.removeEventListener('runteams-open-block',openBlock);window.removeEventListener('message',listener);window.removeEventListener('keydown',keydown);window.removeEventListener('dragover',dragover,true);window.removeEventListener('drop',drop,true);};
  },[]);
  useEffect(()=>{onReady?.(editor);},[editor,onReady]);
- const changed=()=>{if(editing)saver.current?.update(current());};
- registerEditor(editor,{documentId:doc.id,documentURL:doc.document_url,resourcesAvailable:doc.resources_available!==false,editing,isActive:()=>active.current,getSources:()=>sourcesRef.current,setSources:value=>{sourcesRef.current=value;setSources(value);},changed,report:setFeatureError,navigate:(documentId,blockId)=>saver.current.before(()=>send('open-block',{document_id:documentId,block_id:blockId})),openTool:(kind,id,options={})=>setTool({kind,id,selection:editor.prosemirrorState.selection.toJSON(),...options})});
+ const changed=()=>{if(editing&&!composing.current?.isConnected)saver.current?.update(current());};
+ registerEditor(editor,{documentId:doc.document_root_id||doc.id,documentURL:doc.document_url,resourcesAvailable:doc.resources_available!==false,editing,isActive:()=>active.current,getSources:()=>sourcesRef.current,setSources:value=>{sourcesRef.current=value;setSources(value);},changed,report:setFeatureError,navigate:(documentId,blockId)=>saver.current.before(()=>send('open-block',{document_id:documentId,block_id:blockId})),openTool:(kind,id,options={})=>setTool({kind,id,selection:editor.prosemirrorState.selection.toJSON(),...options})});
  useEffect(()=>{if(!doc.initial_block)return;const frame=requestAnimationFrame(()=>{if(!locateBlock(editor,doc.initial_block))setFeatureError('linked-block-missing');});return()=>cancelAnimationFrame(frame);},[]);
  const exportDocument=async()=>{
   setExportError('');
@@ -148,6 +224,6 @@ export function DocumentApp({payload,onReady}){
  const copy=useCopy();
  const {doc,embedded=false,theme='light'}=payload;
  let record;
- if(doc.content_model==='rich-document'){try{record=JSON.parse(doc.content);if(record.schema!==SCHEMA||!Array.isArray(record.blocks))throw Error();}catch{return <div role="alert" className="save-error">{copy("文档内容暂时无法显示。原内容已保留，请重新打开。","Couldn’t display the document. Your content is saved. Reopen the document to try again.")}</div>;}}
+ if(doc.content_model==='rich-document'){try{record=JSON.parse(doc.content);if(record.schema!==SCHEMA||!Array.isArray(record.blocks))throw Error();resolveDocumentReferences(record.blocks,doc);}catch{return <div role="alert" className="save-error">{copy("文档内容暂时无法显示。原内容已保留，请重新打开。","Couldn’t display the document. Your content is saved. Reopen the document to try again.")}</div>;}}
  return record?<RichEditor doc={doc} record={record} embedded={embedded} theme={theme} onReady={onReady}/>:<FilePreview doc={doc} embedded={embedded}/>;
 }

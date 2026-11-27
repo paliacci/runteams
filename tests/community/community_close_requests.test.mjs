@@ -15,6 +15,33 @@ async function subject(){
  return {module,calls,wait:async()=>{while(!finish)await new Promise(resolve=>setImmediate(resolve));},finish:value=>finish(value)};
 }
 
+test('Windows appearance and language changes await native readback before the window closes',async()=>{
+ const events=new EventTarget();let request;
+ globalThis.chrome={webview:{addEventListener:events.addEventListener.bind(events),
+  removeEventListener:events.removeEventListener.bind(events),postMessage(message){request=message.split(':');}}};
+ try{
+  await subject();
+  const desktop=globalThis.RunTeamsLocalDesktop;
+  const save=desktop.saveAppearance('interface_font_size',16);
+  assert.equal(desktop.checkClose(),'pending');
+  assert.deepEqual(request.slice(2),['set','interface_font_size','16']);
+  const reply=result=>events.dispatchEvent(Object.assign(new Event('message'),{data:{
+   kind:'desktop-settings',id:request[1],result
+  }}));
+  reply({appearance:{interface_font_size:16}});await save;
+  assert.equal(desktop.checkClose(),'ready');
+  const failed=desktop.saveAppearance('interface_font_size',18);
+  reply({appearance:{interface_font_size:16}});await assert.rejects(failed);
+  const language=desktop.saveLanguage('en');
+  assert.deepEqual(request.slice(2),['set','language','en']);
+  assert.equal(desktop.checkClose(),'pending');
+  reply({language:'en'});assert.equal(await language,true);
+  const rejected=desktop.saveLanguage('zh-CN');
+  reply({language:'en'});await assert.rejects(rejected);
+  assert.equal(desktop.checkClose(),'ready');
+ }finally{delete globalThis.chrome;}
+});
+
 test('a pending status GET permits native shutdown and cannot start another request after freeze',async()=>{
  const s=await subject(),read=s.module.request('/api/chat/7/employee-mcp?observe=1');await s.wait();
  assert.equal(s.calls[0].options.method,'GET');

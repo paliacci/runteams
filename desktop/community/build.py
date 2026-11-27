@@ -13,15 +13,21 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from desktop.macos_signing import Signer, macho, executable_macho, sign_runtime, seal_runtime, verify_release_app
+from desktop.macos_signing import Signer, macho, executable_macho, sign_runtime, verify_release_app
 
 BUNDLE_ID = 'ai.runteams.community'
 from runteams_core.devtools.community_source import load_contract
 
 
 def dependency_plan(python):
-    requirements = dict(line.split('==') for line in
-        (ROOT / 'requirements/runtime.txt').read_text().splitlines() if line and not line.startswith('#'))
+    from packaging.requirements import Requirement
+
+    requirements = {}
+    for line in (ROOT / 'requirements/runtime.txt').read_text().splitlines():
+        if line.strip() and not line.lstrip().startswith('#'):
+            requirement = Requirement(line)
+            if requirement.marker is None or requirement.marker.evaluate():
+                requirements[requirement.name] = requirement.specifier
     probe = '''import importlib,importlib.metadata,json,sys
 from pathlib import Path
 records=[];seen=set()
@@ -44,7 +50,7 @@ print(json.dumps(records))'''
     records = json.loads(result.stdout)
     inputs = []
     for record in records:
-        if requirements.get(record['distribution']) != record['version']:
+        if str(requirements.get(record['distribution'])) != '==' + record['version']:
             raise ValueError('Community dependency version differs from requirements/runtime.txt')
         source = Path(record['source'])
         for path in sorted(source.rglob('*')) if source.is_dir() else [source]:
@@ -141,7 +147,7 @@ def build(output=None, build_python=None, data_directory=None, validate_only=Fal
             shutil.copyfile(ROOT/item['path'],path)
             if hashlib.sha256(path.read_bytes()).hexdigest()!=item['sha256']:raise ValueError('Notice changed during copy')
         runtime=core/'runtime-dependencies/agent-python';runtime.parent.mkdir(parents=True)
-        from runteams_core.devtools.prepare_agent_python import stage,prepare
+        from runteams_core.devtools.prepare_agent_python import stage,prepare,seal_runtime
         runtime_source=config.pop('_runtime_source')
         if runtime_source:stage(runtime_source,runtime)
         else:prepare(runtime)

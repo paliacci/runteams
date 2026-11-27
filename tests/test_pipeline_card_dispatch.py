@@ -318,13 +318,49 @@ class CardDispatchTests(TestCase):
     def test_worker_waits_for_grace_period_and_then_claims_once(self):
         from datetime import datetime, timedelta, timezone
         identifier = work.create(self.core, self.command)['workflow']['id']
+        before = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        due = before + timedelta(seconds=2)
         with self.core.repository.connect() as connection:
-            due = (datetime.now(timezone.utc) + timedelta(milliseconds=100)).isoformat()
-            connection.execute('UPDATE workflow_runs SET available_at=? WHERE id=?', (due, identifier))
-        self.assertIsNone(self.core.claim_workflow(identifier))
-        self.runtime.activate_employee_host()
-        self.assertTrue(self.done.wait(2))
-        for thread in list(self.runtime.employee_jobs.values()): thread.join(2)
+            connection.execute('UPDATE workflow_runs SET available_at=? WHERE id=?', (due.isoformat(), identifier))
+        clock = Mock(wraps=datetime)
+        clock.now.return_value = before
+        def reach_deadline(delay):
+            self.assertEqual(delay, 2)
+            clock.now.return_value = due
+        event = Mock()
+        event.wait.side_effect = reach_deadline
+        with patch('runteams_core.work.work_ledger.datetime', clock), \
+             patch('runteams_core.application.local_runtime.datetime', clock), \
+             patch.object(self.core, '_cancel_event', return_value=event):
+            self.assertIsNone(self.core.claim_workflow(identifier))
+            self.runtime.activate_employee_host()
+            self.assertTrue(self.done.wait(10))
+            for thread in list(self.runtime.employee_jobs.values()): thread.join(10)
+        event.wait.assert_called_once_with(2)
+        self.assertEqual(len(self.executed), 1)
+
+    def test_deadline_passes_between_failed_claim_and_worker_read(self):
+        from datetime import datetime, timedelta, timezone
+        identifier = work.create(self.core, self.command)['workflow']['id']
+        def set_due(value):
+            with self.core.repository.connect() as connection:
+                connection.execute('UPDATE workflow_runs SET available_at=? WHERE id=?',
+                                   (value.isoformat(), identifier))
+        set_due(datetime.now(timezone.utc) + timedelta(minutes=1))
+        claim = self.core.claim_workflow
+        attempts = []
+        def cross_deadline(value):
+            result = claim(value)
+            attempts.append(result)
+            if len(attempts) == 1:
+                set_due(datetime.now(timezone.utc) - timedelta(seconds=1))
+            return result
+        with patch.object(self.core, 'claim_workflow', side_effect=cross_deadline):
+            self.runtime.activate_employee_host()
+            self.assertTrue(self.done.wait(5))
+            for thread in list(self.runtime.employee_jobs.values()):
+                thread.join(5)
+        self.assertIsNone(attempts[0])
         self.assertEqual(len(self.executed), 1)
 
     def test_card_recovery_breadcrumb_is_registered_with_owned_work_ui_state(self):

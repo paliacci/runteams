@@ -3,15 +3,19 @@ from contextlib import nullcontext
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 from threading import Barrier
+from types import SimpleNamespace
 import unittest
+from uuid import uuid4
 from unittest.mock import patch
 
 from runteams_core.automation import single_occurrence
 from runteams_core.automation.device_employee_schedules import EmployeeSchedules, canonical
 from runteams_core.automation.source_pipeline_schedules import PipelineSchedules
 from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines import source_pipeline_trash
 
 
 NOW = '2040-04-11T12:00:00+00:00'
@@ -79,6 +83,182 @@ class SingleOccurrenceTests(unittest.TestCase):
         with backend.connection() as connection:
             row = connection.execute('SELECT * FROM schedules').fetchone()
             return backend.record(connection, row)
+
+    def linked_pipeline(self, state):
+        backend = self.schedule(PipelineSchedules)
+        ledger = sqlite3.connect(':memory:')
+        self.addCleanup(ledger.close)
+        ledger.execute('CREATE TABLE workflow_runs(id INTEGER PRIMARY KEY,state TEXT)')
+        ledger.execute("INSERT INTO workflow_runs VALUES(42,?)",(state,))
+        repository = SimpleNamespace(read_snapshot=lambda: nullcontext(ledger),
+                                     storage=SimpleNamespace(assert_executable=lambda _: None))
+        def workflow(identifier):
+            row = ledger.execute('SELECT state FROM workflow_runs WHERE id=?',(identifier,)).fetchone()
+            return {'state': row[0]} if row else None
+        backend.core = lambda: SimpleNamespace(repository=repository,workflow=workflow)
+        backend._executing = set()
+        return backend,ledger
+
+    def test_pipeline_trashed_before_or_after_timer_does_not_block_next_trigger(self):
+        backend, _ = self.linked_pipeline('running')
+        refusal = source_pipeline_trash.PipelineTrashed(source_pipeline_trash.TRASHED_REASON)
+        with patch.object(source_pipeline_trash, 'check_available', side_effect=refusal):
+            Clock.value = FIRST
+            backend.materialize_due_automations()
+        Clock.value = SECOND
+        backend.materialize_due_automations()
+        job = backend.claim_next_automation_run()
+        with patch.object(backend, '_receipt', return_value=None), patch(
+                'runteams_core.automation.source_pipeline_schedules.work.create', side_effect=refusal):
+            backend.execute(job)
+        Clock.value = THIRD
+        backend.materialize_due_automations()
+        with backend.connection() as connection:
+            rows = connection.execute('SELECT scheduled_for,status,workflow_id FROM occurrences ORDER BY id')
+            self.assertEqual([tuple(row) for row in rows],
+                             [(FIRST, 'skipped', None), (SECOND, 'skipped', None), (THIRD, 'queued', None)])
+
+    def test_employee_trash_is_checked_at_trigger_and_before_opening_a_work_chat(self):
+        from runteams_core.automation import scheduled_employee_chat
+        backend = self.schedule(EmployeeSchedules)
+        visibility = 'runteams_core.employees.employee_directory.source_reference_trash_kind'
+        with patch(visibility, return_value='pipeline'):
+            Clock.value = FIRST
+            backend.materialize_due_automations()
+        Clock.value = SECOND
+        backend.materialize_due_automations()
+        job = backend.claim_next_automation_run()
+        with patch(visibility, return_value='employee'), patch('runteams_core.employees.employee_context.current'), \
+                patch('runteams_core.employees.source_employee_runtime.create_chat') as create_chat:
+            scheduled_employee_chat.execute(None, backend, job, {'local_package': {'reference': REFERENCE}})
+            create_chat.assert_not_called()
+        Clock.value = THIRD
+        backend.materialize_due_automations()
+        with backend.connection() as connection:
+            rows = connection.execute('SELECT scheduled_for,status,chat_id,reason FROM occurrences ORDER BY id')
+            self.assertEqual([tuple(row) for row in rows],
+                             [(FIRST, 'skipped', None, '该员工所属团队均在垃圾箱，本次未创建工作。'),
+                              (SECOND, 'skipped', None, '该员工已被移入垃圾箱，本次未创建工作。'),
+                              (THIRD, 'queued', None, '')])
+
+    def test_legacy_trash_refusal_checks_admission_receipt_before_skipping(self):
+        backend, _ = self.linked_pipeline('completed')
+        with backend.connection(write=True) as connection:
+            for key, reason in [('refused', source_pipeline_trash.TRASHED_REASON),
+                                ('other', 'different refusal'), ('admitted', source_pipeline_trash.TRASHED_REASON)]:
+                connection.execute("INSERT INTO occurrences(schedule_id,scheduled_for,operation_id,status,snapshot,reason) "
+                                   "VALUES(1,?,?,'blocked',?,?)", (key, key, canonical({'key': key}), reason))
+        with patch.object(backend, '_receipt', side_effect=lambda core, request: 42 if request['key']=='admitted' else None):
+            backend.reconcile()
+            backend.reconcile()
+        with backend.connection() as connection:
+            rows = connection.execute('SELECT operation_id,status,workflow_id FROM occurrences ORDER BY id')
+            self.assertEqual([tuple(row) for row in rows],
+                             [('refused', 'skipped', None), ('other', 'blocked', None), ('admitted', 'completed', 42)])
+
+    def test_failed_pipeline_occurrence_follows_a_retry_of_its_original_workflow(self):
+        backend,ledger = self.linked_pipeline('running')
+        with backend.connection(write=True) as connection:
+            schedule = connection.execute('SELECT * FROM schedules').fetchone()
+            backend.fire(connection, schedule, FIRST)
+            connection.execute("UPDATE occurrences SET status='failed',workflow_id=42")
+            with self.assertRaises(ContractError):
+                backend.fire(connection, schedule, SECOND)
+        self.assertEqual(self.read(backend)['runs'][0]['status'], 'waiting')
+        ledger.execute("UPDATE workflow_runs SET state='interrupted' WHERE id=42")
+        self.assertEqual(self.read(backend)['runs'][0]['status'], 'blocked')
+        with backend.connection(write=True) as connection:
+            connection.execute("UPDATE occurrences SET status='waiting'")
+        self.assertEqual(self.read(backend)['runs'][0]['status'], 'blocked')
+        with backend.connection(write=True) as connection:
+            connection.execute("UPDATE occurrences SET status='failed'")
+        ledger.execute("UPDATE workflow_runs SET state='completed' WHERE id=42")
+        run, = self.read(backend)['runs']
+        self.assertEqual((run['status'],run['workflow_id'],run['scheduled_for']), ('completed',42,FIRST))
+        self.assertFalse(backend.reconcile())
+        with backend.connection() as connection:
+            stored = connection.execute('SELECT status,workflow_id FROM occurrences').fetchall()
+        self.assertEqual([tuple(row) for row in stored], [('completed',42)])
+
+    def test_pipeline_occurrence_reports_what_the_user_must_do(self):
+        backend,ledger = self.linked_pipeline('needs_approval')
+        with backend.connection(write=True) as connection:
+            schedule = connection.execute('SELECT * FROM schedules').fetchone()
+            backend.fire(connection,schedule,FIRST)
+            connection.execute("UPDATE occurrences SET status='waiting',workflow_id=42")
+        for state in ('needs_approval','needs_human'):
+            ledger.execute('UPDATE workflow_runs SET state=? WHERE id=42',(state,))
+            run, = self.read(backend)['runs']
+            self.assertEqual((run['status'],run['workflow_state']), ('blocked',state))
+            self.assertTrue(backend.reconcile())
+            with backend.connection(write=True) as connection:
+                self.assertEqual(connection.execute('SELECT status FROM occurrences').fetchone()[0],'blocked')
+                with self.assertRaises(ContractError):
+                    backend.fire(connection,schedule,SECOND)
+        ledger.execute("UPDATE workflow_runs SET state='completed' WHERE id=42")
+        self.assertFalse(backend.reconcile())
+        run, = self.read(backend)['runs']
+        self.assertEqual((run['status'],run['workflow_id']), ('completed',42))
+        self.assertNotIn('workflow_state',run)
+
+    def test_resolve_matches_history_before_restored_schedules_reconcile(self):
+        backend,ledger = self.linked_pipeline('needs_approval')
+        ledger.executemany('INSERT INTO workflow_runs VALUES(?,?)',
+                           [(43,'needs_human'), (44,'needs_human'), (45,'completed')])
+        def check(identifier):
+            if identifier in (42,43):
+                raise ContractError('Restored work')
+        backend.core().repository.storage.assert_executable = check
+        self.enterContext(patch('runteams_core.automation.source_pipeline_schedules.pipeline_references.checked_reference',
+                                return_value=REFERENCE))
+        with backend.connection(write=True) as c:
+            for index,(status,workflow) in enumerate([
+                    ('blocked',42), ('failed',43), ('waiting',44), ('failed',45), ('blocked',None), ('interrupted',None)]):
+                c.execute("INSERT INTO occurrences(schedule_id,scheduled_for,operation_id,status,snapshot,workflow_id) "
+                          "VALUES(1,?,?,?,'{}',?)",(str(index),str(index),status,workflow))
+        command = {'operation_id':'735f2a82-1eac-463d-9003-320f2286a724','action':'resolve',
+                   'reference':REFERENCE,'id':1,'expected_revision':0,'value':{'run_id':2}}
+        before = {r['scheduled_for']:r['status'] for r in self.read(backend)['runs']}
+        self.assertEqual(before,{
+            '0':'interrupted','1':'interrupted','2':'blocked','3':'completed','4':'blocked','5':'interrupted'})
+        receipt = backend.command(command)
+        self.assertEqual(backend.command(command), receipt)
+        after = {r['scheduled_for']:r['status'] for r in self.read(backend)['runs']}
+        self.assertEqual(after,{**before,'1':'cancelled'})
+        with self.assertRaises(ContractError):
+            backend.command({**command,'operation_id':str(uuid4()),'value':{'run_id':3}})
+        with backend.connection() as c:
+            self.assertEqual([row[0] for row in c.execute('SELECT status FROM occurrences ORDER BY id')],
+                             ['blocked','cancelled','waiting','failed','blocked','interrupted'])
+
+    def test_review_of_earlier_run_cannot_close_later_or_foreign_run(self):
+        self.enterContext(patch('runteams_core.automation.device_employee_schedules.employee',return_value={}))
+        self.enterContext(patch('runteams_core.automation.device_employee_schedules.record_id',return_value=0))
+        self.enterContext(patch('runteams_core.automation.source_pipeline_schedules.pipeline_references.checked_reference',
+                                return_value=REFERENCE))
+        for kind in (EmployeeSchedules, PipelineSchedules):
+            with self.subTest(kind=kind.__name__):
+                backend = self.schedule(kind)
+                def insert(schedule_id, stamp):
+                    with backend.connection(write=True) as c:
+                        return c.execute("INSERT INTO occurrences(schedule_id,scheduled_for,operation_id,status,snapshot) "
+                                         "VALUES(?,?,?,'interrupted','{}')",
+                                         (schedule_id,stamp,str(uuid4()))).lastrowid
+                first = insert(1,FIRST)
+                command = {'operation_id':str(uuid4()),'action':'resolve','reference':REFERENCE,
+                           'id':1,'expected_revision':0,'value':{'run_id':first}}
+                receipt = backend.command(command)
+                later = insert(1,SECOND)
+                foreign = insert(2,THIRD)
+                for value in (None, {}, {'run_id':first}, {'run_id':foreign}, {'run_id':True},
+                              {'run_id':2**64}, {'run_id':later,'all':True}):
+                    with self.assertRaisesRegex(ContractError,'重新打开运行记录'):
+                        backend.command({**command,'operation_id':str(uuid4()),'value':value})
+                self.assertEqual(backend.command(command),receipt)
+                with backend.connection() as c:
+                    self.assertEqual(dict(c.execute('SELECT id,status FROM occurrences')),
+                                     {first:'cancelled',later:'interrupted',foreign:'interrupted'})
+                    self.assertEqual(c.execute('SELECT count(*) FROM commands').fetchone()[0],1)
 
     def tick(self, backend, stamp):
         Clock.value = stamp

@@ -17,7 +17,16 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
     trash.check_available(core, data.get('reference'))
     if action == 'asset-knowledge':
         from runteams_core.conversations.asset_sources import drawer
-        return drawer(data), 200
+        from runteams_core.authoring.creator_contracts import CreatorContractError
+        from runteams_core.documents.office_text import UnreadableOfficeFile
+        try:
+            return drawer(data), 200
+        except UnreadableOfficeFile as error:
+            return {'error': str(error), 'code': 'knowledge_office_unreadable'}, 422
+        except CreatorContractError as error:
+            if data.get('export') is True and error.code == 'knowledge_name_conflict':
+                return {'error': error.details, 'code': error.code}, 409
+            raise
     if action in ('card', 'card-operation'):
         from runteams_core.pipelines.pipeline_card_actions import command
         result = command(core, data, active_ids, read_only=action == 'card-operation')
@@ -36,7 +45,11 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
         if action == 'creation-choices' and not data:
             return workspace.creation_choices(core), 200
         if action == 'create':
-            return workspace.create(core, data), 200
+            from runteams_core.authoring.source.creator_source_revisions import SourceRevisionChanged
+            try:
+                return workspace.create(core, data), 200
+            except SourceRevisionChanged as error:
+                return {'error': str(error), 'code': 'source_revision_conflict', 'status': 409}, 409
         if action == 'catalog' and not data:
             return workspace.catalog(core), 200
         if action == 'workspace' and set(data) in ({'reference'}, {'reference', 'background_revision'}):

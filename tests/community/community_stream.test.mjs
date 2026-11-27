@@ -18,12 +18,32 @@ test('lost acceptance recovers stored reply without running model twice',async()
  assert.equal(posts,1);assert.deepEqual(events.map(e=>e.type),['accepted','result']);assert.equal(events[1].reply,'saved');
 });
 test('unconfirmed loss retains the session and prevents blind cleanup',async()=>{
- const client=createLocalClient(async()=>{throw Error('offline');});client.libraryId=lib;
- await assert.rejects(client.stream('/api/chat/123/stream',{message:'hello'},()=>{}),e=>e.localPending===true);
+ let operation;
+ const client=createLocalClient(async(path,options)=>{
+  if(path.endsWith('/stream'))operation=JSON.parse(options.body).operation_id;
+  throw Error('offline');
+ });client.libraryId=lib;
+ await assert.rejects(client.stream('/api/chat/123/stream',{message:'hello'},()=>{}),e=>e.localPending===true&&e.localTurnId===operation);
 });
 test('explicit rejection never fetches history or retries a turn',async()=>{
  let calls=0;const client=createLocalClient(async()=>{calls++;return Response.json({error:'attachment unavailable'},{status:400});});client.libraryId=lib;
- await assert.rejects(client.stream('/api/chat/123/stream',{message:'hello'},()=>{}),e=>e.status===400);assert.equal(calls,1);
+ await assert.rejects(client.stream('/api/chat/123/stream',{message:'hello'},()=>{}),e=>e.status===400&&!e.localTurnId);assert.equal(calls,1);
+});
+
+test('a stalled result keeps the same operation ID even if acceptance was already delivered', async () => {
+ let operation;
+ const client = createLocalClient(async (path, options) => {
+  if (path.endsWith('/stream')) {
+   operation = JSON.parse(options.body).operation_id;
+   return stream([{type: 'accepted', operation_id: operation, message_id: 7}]);
+  }
+  return Response.json({error: 'History unavailable'}, {status: 403});
+ });
+ client.libraryId = lib;
+ const events = [];
+ await assert.rejects(client.stream('/api/chat/123/stream', {message: 'hello'}, event => events.push(event)),
+  error => error.localTurnId === operation && !error.localPending);
+ assert.deepEqual(events.map(event => event.type), ['accepted']);
 });
 test('401 renews only the local cookie and reuses the same operation',async()=>{
  const ops=[];const client=createLocalClient(async(path,opts)=>{
@@ -50,4 +70,31 @@ test('lost acceptance restores the saved attachment cards',async()=>{
   if(path.endsWith('/stream')){operation=JSON.parse(opts.body).operation_id;throw Error('lost receipt');}
   return Response.json({messages:[{id:1,role:'user',attachments,metadata:{local_turn_id:operation}},{id:2,role:'bot',text:'done',metadata:{local_turn_id:operation}}]});
  });client.libraryId=lib;const events=[];await client.stream('/api/chat/123/stream',{message:'read image'},e=>events.push(e));assert.deepEqual(events[0].attachments,attachments);
+});
+
+test('recovery tolerates brief history failures and delivers the saved stop notice without another POST', async () => {
+  const attachments = [{id: 'saved-image', name: '截图.png', kind: 'image'}];
+  const notice = {kind: 'stopped', text: '已停止。'};
+  let operation, reads = 0, posts = 0;
+  const client = createLocalClient(async (path, options) => {
+    if (path.endsWith('/stream')) {
+      posts++;
+      operation = JSON.parse(options.body).operation_id;
+      throw new TypeError('connection lost');
+    }
+    if (++reads <= 2) return Response.json({error: 'unavailable'}, {status: 503});
+    return Response.json({messages: [
+      {id: 11, role: 'user', attachments, metadata: {local_turn_id: operation}},
+      {id: 12, role: 'bot', text: 'partial', metadata: {local_turn_id: operation, stopped: true, system_notice: notice}},
+    ]});
+  });
+  client.libraryId = lib;
+  const events = [];
+  await client.stream('/api/chat/123/stream', {message: 'read image'}, event => events.push(event));
+  assert.equal(posts, 1);
+  assert.equal(reads, 3);
+  assert.deepEqual(events.map(event => event.type), ['accepted', 'result']);
+  assert.deepEqual(events[0].attachments, attachments);
+  assert.equal(events[1].incomplete, true);
+  assert.deepEqual(events[1].system_notice, notice);
 });

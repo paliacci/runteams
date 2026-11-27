@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 import re
 
-from runteams_core.foundation.contracts import ContractError
+from runteams_core.foundation.contracts import ContractError, digest
+from runteams_core.foundation.regular_files import storage_path
 from runteams_core.storage.repository_service import RepositoryService
 from runteams_core.storage.repository import utc_now
 from runteams_core.employees import employee_documents
@@ -14,6 +15,15 @@ from runteams_core.documents.document_views import normalize_data_view as _norma
 
 _PLACEHOLDER_POSITION = re.compile(r"^第\s*\d+\s*岗$")
 AGENT_DOCUMENT_KEY = re.compile(r"^[a-z0-9][a-z0-9._-]{0,119}$")
+
+
+class DocumentRevisionChanged(ContractError):
+    """The document changed after the restore confirmation was opened."""
+
+
+def revision_token(row, meta):
+    return digest([row['id'], row['name'], row['ref'], meta])
+
 
 def _document_author(name=None, *, kind="employee"):
     if name:
@@ -39,7 +49,7 @@ def _normalize_agent_document_key(value, fallback=""):
 
 class Documents(RepositoryService):
     def _delete_artifact_files(self, artifact_refs):
-        artifact_root = (self.root / "artifacts").resolve()
+        artifact_root = storage_path(self.root / "artifacts").resolve()
         refs = [raw_ref for raw_ref in artifact_refs if raw_ref]
         if not refs:
             return
@@ -53,7 +63,7 @@ class Documents(RepositoryService):
             if raw_ref in still_referenced:
                 continue
             try:
-                path = Path(raw_ref).resolve()
+                path = storage_path(raw_ref).resolve()
                 if path != artifact_root and artifact_root in path.parents and path.is_file():
                     path.unlink()
                     parent = path.parent
@@ -71,7 +81,7 @@ class Documents(RepositoryService):
     def _agent_document_path(self, key, digest_value):
         """Return a safe immutable path for a document authored from Agent Chat."""
         root = (self.root / "artifacts" / "agent-documents").resolve()
-        root.mkdir(parents=True, exist_ok=True)
+        storage_path(root).mkdir(parents=True, exist_ok=True)
         destination = (root / "{}-{}.md".format(key, digest_value[:12])).resolve()
         if root not in destination.parents:
             raise ContractError("文档路径不安全")
@@ -84,7 +94,7 @@ class Documents(RepositoryService):
             "SELECT * FROM artifacts{} ORDER BY id".format(clause)).fetchall()
 
     def _revision_rows(self, connection, root, *, metadata_only=False):
-        columns = "id, meta_json, created_at" if metadata_only else "*"
+        columns = "id, name, ref, meta_json, created_at" if metadata_only else "*"
         return connection.execute(
             f"SELECT {columns} FROM artifacts WHERE trashed_at IS NULL AND "
             "CAST(COALESCE(NULLIF(NULLIF(json_extract(CASE WHEN json_valid(meta_json) "
@@ -136,8 +146,8 @@ class Documents(RepositoryService):
         return chain[-1] if chain else candidates[-1]
 
     def _read_document_body(self, row):
-        path = Path(str(row["ref"] or "")).resolve()
-        root = (self.root / "artifacts").resolve()
+        path = storage_path(row["ref"] or "").resolve()
+        root = storage_path(self.root / "artifacts").resolve()
         try:
             safe = path != root and root in path.parents
         except ValueError:
@@ -238,6 +248,8 @@ class Documents(RepositoryService):
             # reload, another device, or a newly-created revision sees the
             # same block styles.
         }
+        if item["content_model"] == "rich-document":
+            item["document_revision_ids"] = [int(revision["id"]) for revision in chain]
         if task_report:
             item.update(task_id=task_report['task_id'], workflow_id=task_report['workflow_id'], **_document_author('RunTeams'))
         if current_meta.get("source") == employee_documents.SOURCE:
@@ -440,6 +452,7 @@ class Documents(RepositoryService):
                 "size": int(meta.get("size") or 0),
                 "created_at": row["created_at"],
                 "is_current": index == len(chain) - 1,
+                **({'current_token': revision_token(row, meta)} if index == len(chain) - 1 else {}),
             })
         return items
 
@@ -488,19 +501,19 @@ class Documents(RepositoryService):
             if digest_value == str(meta.get("sha256") or ""):
                 return {"id": int(latest["id"]), "created_revision": False}
             directory = (self.root / "artifacts" / str(latest["employee_run_id"])).resolve()
-            directory.mkdir(parents=True, exist_ok=True)
+            storage_path(directory).mkdir(parents=True, exist_ok=True)
             destination = directory / "{}-{}".format(digest_value[:12], Path(filename).name)
-            destination.write_bytes(body)
+            storage_path(destination).write_bytes(body)
             previous = Path(str(latest["ref"]))
             meta.update({"sha256": digest_value, "size": len(body)})
             connection.execute(
                 "UPDATE artifacts SET ref=?,meta_json=? WHERE id=?",
                 (str(destination), json.dumps(meta, ensure_ascii=False), int(latest["id"])))
-        if previous != destination and previous.is_file():
+        if previous != destination and storage_path(previous).is_file():
             self._delete_artifact_files([str(previous)])
         return {"id": int(latest["id"]), "created_revision": False}
 
-    def revert_document(self, artifact_id, *, expected_current_revision=None):
+    def revert_document(self, artifact_id, *, expected_current_revision=None, expected_current_token=None):
         """Read the chosen version from storage and append its content to the same chain."""
         with self.repository.definition_lock(), self.repository.connect() as connection:
             chain = self._document_chain(connection, artifact_id)
@@ -509,6 +522,8 @@ class Documents(RepositoryService):
                 raise ContractError("文档不存在")
             latest = chain[-1]
             current = self._decode_meta(latest['meta_json'])
+            if expected_current_token is not None and expected_current_token != revision_token(latest, current):
+                raise DocumentRevisionChanged('文档当前版本已变化，请核对后再恢复。')
             revision = int(current.get('revision') or len(chain))
             if expected_current_revision is not None and expected_current_revision != revision:
                 raise ContractError('文档已被更新，请重新读取版本后再恢复。')
@@ -572,10 +587,10 @@ class Documents(RepositoryService):
                     self.root, latest_meta.get("employee_id"), key, digest_value)
             else:
                 directory = (self.root / "artifacts" / str(latest["employee_run_id"])).resolve()
-                directory.mkdir(parents=True, exist_ok=True)
+                storage_path(directory).mkdir(parents=True, exist_ok=True)
                 destination = directory / "{}-{}".format(
                     digest_value[:12], Path(filename).name)
-            destination.write_bytes(body)
+            storage_path(destination).write_bytes(body)
             meta = {"path": filename, "content_model": self.document_model_for_path(filename),
                     "sha256": digest_value, "size": len(body),
                     "revision": revision, "revision_of": root,
@@ -903,8 +918,8 @@ class Documents(RepositoryService):
         if suffix not in self.DOCUMENT_TEXT_SUFFIXES:
             return False
         try:
-            path = Path(str(ref or "")).resolve()
-            root = (self.root / "artifacts").resolve()
+            path = storage_path(ref or "").resolve()
+            root = storage_path(self.root / "artifacts").resolve()
             if root not in path.parents or not path.is_file():
                 return False
             if path.stat().st_size > self.DOCUMENT_SEARCH_MAX_BYTES:

@@ -21,7 +21,7 @@
   resources:{tree:()=>null,detail:()=>null,origin:empty,publication:empty},
   employeeConfiguration:{
    scope:state=>state.localLibrary?.cache_scope||'',
-   request:(target,method,body)=>api(target,method,body??undefined)
+   request:(target,method,body)=>api(target,method,body??undefined,{readCurrent:method==='GET'})
   },
   pipeline:{
    positionRuntime:(request,body)=>request('position-runtime',body),
@@ -29,7 +29,7 @@
     ?['schema','source_id','pipeline_source','storage_kind','library_id']:null,
    creationModeControl:empty,readCreationMode:nothing},
   assets:{remember:nothing,reset:nothing,marketRows:empty,placeholderEmployee:no,placeholderPipeline:no},
-  workspace:{savedScope:()=>undefined,savedWindows:()=>undefined,storage:()=>null,reset:nothing},
+  workspace:{savedScope:()=>undefined,savedWindows:()=>undefined,storage:()=>null,boardStorage:()=>null,saveDrafts:nothing,reset:nothing},
   sidebar:{context:()=>({signedIn:false}),authority:nothing,authorityFailed:nothing},
  };
  const configured=new Set();

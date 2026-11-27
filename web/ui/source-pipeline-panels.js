@@ -10,20 +10,31 @@ function persist(s){const p=state(s);if(!p.draft&&!p.pending){RunTeamsWorkState.
 function select(kind){host().select(kind);}
 async function settings({activityExpanded=false}={}){const s=current();if(!s)return;host().select('settings',{activityExpanded});return loadSettingsData(s);}
 async function read(s=current()){
- if(!owned(s))return;const p=state(s);if(p.loading)return;p.loading=true;render();
+ if(!owned(s))return false;
+ const p=state(s);
  const selection=S.sel,overview=selection?.type==='source-pipeline'&&selection.id==='settings';
- try{const {configuration_states,...value}=await host().request('settings',{reference:s.reference,...(overview?{include_configuration:true}:{})});if(!owned(s))return false;
-  if(overview&&selection===S.sel)selection.configurationSnapshot=configuration_states;
-  if(p.draft&&p.data?.source_revision!==value.source_revision)p.conflict=!p.pending;
-  else{p.data=value;p.conflict=false;}
-  if(!(p.draft&&p.error==='pipelineEditor.saveRejected'))p.error='';
-  if(S.sel?.type==='source-pipeline'&&S.sel.id==='position'){
-   void readPositionRuntime(s,S.sel.positionKey);
-   openPositionConfiguration(s);
-  }
-  return true;
- }catch(error){if(owned(s))p.error=error.message;return false;}
- finally{p.loading=false;if(owned(s))render();}
+ if(p.loading){
+  if(!overview||p.loading.selection===selection)return p.loading.result;
+  await p.loading.result;
+  return owned(s)&&S.sel===selection&&read(s);
+ }
+ const result=Promise.resolve().then(async()=>{
+  try{const {configuration_states,...value}=await host().request('settings',{reference:s.reference,...(overview?{include_configuration:true}:{})});if(!owned(s))return false;
+   if(overview&&selection===S.sel)selection.configurationSnapshot=configuration_states;
+   if(p.draft&&p.data?.source_revision!==value.source_revision)p.conflict=!p.pending;
+   else{p.data=value;p.conflict=false;}
+   if(!(p.draft&&p.error==='pipelineEditor.saveRejected'))p.error='';
+   if(S.sel?.type==='source-pipeline'&&S.sel.id==='position'){
+    void readPositionRuntime(s,S.sel.positionKey);
+    openPositionConfiguration(s);
+   }
+   return true;
+  }catch(error){if(owned(s))p.error=error.message;return false;}
+  finally{p.loading=false;if(owned(s))render();}
+ });
+ p.loading={selection:overview?selection:null,result};
+ render();
+ return result;
 }
 function draft(){const s=current(),p=s&&state(s);if(!p?.data||p.pending||p.saving||p.commitRefresh||s.data.ui.mode!=='creator')return null;p.draft||=structuredClone(p.data.asset);return p.draft;}
 async function refreshCommitted(s){
@@ -141,12 +152,16 @@ async function save(retry=false,s=current()){
 }
 async function rename(name,original){
  const s=current(),p=s&&state(s);
- if(!p||p.loading||p.saving||p.draft||p.pending||RunTeamsWorkState.getItem(storageKey(s)))throw Object.assign(Error('请先在智能体团队设置中处理未保存的修改。'),{pipelineRenameKey:'renameDraft'});
- const value=await host().request('settings',{reference:s.reference});
+ const guardDraft=()=>{
+  if(!p||p.saving||p.draft||p.pending||RunTeamsWorkState.getItem(storageKey(s)))
+   throw Object.assign(Error('请先在智能体团队设置中处理未保存的修改。'),{pipelineRenameKey:'renameDraft'});
+ };
+ guardDraft();
+ const loaded=await read(s);
  if(!owned(s))return;
- if(p.loading||p.saving||p.draft||p.pending)throw Object.assign(Error('请先在智能体团队设置中处理未保存的修改。'),{pipelineRenameKey:'renameDraft'});
- if(value.asset.pipeline.name!==original)throw Object.assign(Error('智能体团队名称已在其他窗口更新，请重新编辑。'),{pipelineRenameKey:'renameConflict'});
- p.data=value;p.conflict=false;
+ if(!loaded)throw Error(p.error||'无法读取智能体团队设置。');
+ guardDraft();
+ if(p.data.asset.pipeline.name!==original)throw Object.assign(Error('智能体团队名称已在其他窗口更新，请重新编辑。'),{pipelineRenameKey:'renameConflict'});
  const asset=draft();if(!asset)throw Object.assign(Error('当前智能体团队名称不可编辑。'),{pipelineRenameKey:'renameUnavailable'});
  asset.pipeline.name=name;
  await save();
@@ -332,20 +347,23 @@ async function loadSettingsData(s){
  return read(s);
 }
 async function readEmployeeChoices(){
- const s=current(),p=s&&state(s);if(!p||p.choicesLoading)return;
- p.choicesLoading=true;render();
- let result;
- try{
-  const reply=await host().request('creation-choices');
-  if(Array.isArray(reply.items))result=reply;
- }catch{/* Keep the current binding on a catalog read failure. */}
- p.choicesLoading=false;
- if(!owned(s))return;
- if(result){
-  p.choices=result.items;p.choiceErrors=Array.isArray(result.errors)?result.errors:[];
-  p.choicesFailed=!p.choices.length&&p.choiceErrors.length>0;
- }else p.choicesFailed=true;
+ const s=current(),p=s&&state(s);if(!p)return;
+ if(p.choicesLoading)return p.choicesLoading;
+ const reading=Promise.resolve().then(async()=>{
+  let result;
+  try{
+   const reply=await host().request('creation-choices');
+   if(Array.isArray(reply.items))result=reply;
+  }catch{/* Keep the current binding on a catalog read failure. */}
+  if(!owned(s))return;
+  if(result){
+   p.choices=result.items;p.choiceErrors=Array.isArray(result.errors)?result.errors:[];
+   p.choicesFailed=!p.choices.length&&p.choiceErrors.length>0;
+  }else p.choicesFailed=true;
+ }).finally(()=>{p.choicesLoading=false;if(owned(s))render();});
+ p.choicesLoading=reading;
  render();
+ return reading;
 }
 function employeeChoicesStatus(p){
  const retry='RunTeamsSourcePipelinePanels.readEmployeeChoices()';
@@ -510,7 +528,6 @@ async function addStageMenu(trigger){
   await readChoices();
  }
  async function readChoices(){
-  if(p.choicesLoading)return;
   const reading=readEmployeeChoices();
   paint();await reading;if(!routing)paint();
   if(!nodes&&document.activeElement===document.body)menu.querySelector('[data-stage-search], [data-stage-tab="roles"]')?.focus({preventScroll:true});
@@ -579,21 +596,33 @@ const boardColumns=s=>[...s.data.pipeline.positions,...(s.data.pipeline.states||
 const boardKey=s=>'runteams.pipeline-board:'+s.storageScope+':'+JSON.stringify(s.reference);
 function boardPreferences(s){
  if(!s.boardPreferences){
-  try{s.boardPreferences=JSON.parse(workspaceBusinessStorage.getItem(boardKey(s))||'{}')||{};}
+  try{
+   const key=boardKey(s),storage=RunTeamsHost.workspace.boardStorage(),native=storage?.getItem(key);
+   const raw=native??workspaceBusinessStorage.getItem(key);
+   s.boardPreferences=JSON.parse(raw||'{}')||{};
+   if(storage&&native==null&&raw)storage.setItem(key,raw).catch(()=>boardSaveError(s));
+  }
   catch(error){s.boardPreferences={};}
  }
  return s.boardPreferences;
 }
+function boardSaveError(s){if(owned(s))toast('无法保存看板显示设置。请重试。','err','pipelineBoard.displaySaveFailed');}
 function saveBoard(s,patch){
  if(!owned(s))return;
  const next={...boardPreferences(s),...patch};
  try{
   const key=boardKey(s),value=JSON.stringify(next);
-  workspaceBusinessStorage.setItem(key,value);
-  if(workspaceBusinessStorage.getItem(key)!==value)throw Error('显示设置写入未确认');
+  const storage=RunTeamsHost.workspace.boardStorage()||workspaceBusinessStorage;
+  const saved=storage.setItem(key,value);
+  if(!saved&&storage.getItem(key)!==value)throw Error('显示设置写入未确认');
   s.boardPreferences=next;
+  saved?.catch?.(()=>{
+   if(s.boardPreferences!==next)return;
+   s.boardPreferences=null;
+   if(owned(s)){render();boardSaveError(s);}
+  });
  }
- catch(error){toast('无法保存看板显示设置。请重试。','err','pipelineBoard.displaySaveFailed');}
+ catch(error){boardSaveError(s);}
  render();
 }
 function columns(s,includeHidden=false){
@@ -1088,6 +1117,10 @@ function feedbackConfigurationFields(selection){
 function feedbackRequiresText(option){
  return ['text','fields_and_text'].includes(option?.input_mode);
 }
+function feedbackDraftText(draft,visit,allowLegacy){
+ if(draft.feedbackVisit===visit||(allowLegacy&&draft.feedbackVisit==null))return draft.response||'';
+ return '';
+}
 function topicApprovalChoices(workflow){
  // The tarot pipeline already stores candidate IDs and reads the chosen ID from the approval note.
  const {pipeline_work:work,pipeline_waiting:wait}=workflow.snapshot_json||{};
@@ -1101,7 +1134,7 @@ function topicApprovalChoices(workflow){
   new Set(candidates.map(candidate=>candidate.id)).size!==candidates.length)return [];
  return candidates.map(({id,title})=>({id,label:`${id} · ${title}`,recommended:id===brief.recommended_id}));
 }
-async function flow(action,decision=''){const s=current(),selection=S.sel,w=selection?.workflow;if(!s||selection.id!=='work'||!w)return;const f=flowState(s,w.id);if(f.busy||f.preparing||f.error?.key==='flowReadFailed')return;const previous=f.pending;
+async function flow(action,decision=''){const s=current(),selection=S.sel,w=selection?.workflow;if(!s||selection.id!=='work'||!w||w.execution_blocked_by_restore)return;const f=flowState(s,w.id);if(f.busy||f.preparing||f.error?.key==='flowReadFailed')return;const previous=f.pending;
  try{ if(!f.pending){
   let response=document.getElementById('source_pipeline_response')?.value||'';
   const topics=action==='decide'&&decision==='approved'?topicApprovalChoices(w):[];
@@ -1488,7 +1521,7 @@ function taskConfigurationMarkup(selection,position,needed,actions=''){
  return RunTeamsWorkRecords.taskSection(selection,'configuration',title,form,!!(needed||state.pending||state.draft||status));
 }
 function attemptLink(runId,key,label){
- return `<button type="button" class="settings-section-action" onclick="RunTeamsWorkRecords.openAttempt(${Number(runId)})">${workLabel(key,label)}</button>`;
+ return `<button type="button" class="settings-section-action" data-attempt-focus="${key}-${Number(runId)}" onclick="RunTeamsWorkRecords.openAttempt(${Number(runId)})">${workLabel(key,label)}</button>`;
 }
 function workStatusEvent(w){
  const events=w.events||[];
@@ -1526,7 +1559,7 @@ function workProgress(w,definition,statusEvent,currentExecution,action=''){
   unassigned?`<span class="work-record-state warn">${frozen.send_admitted?
    workLabel('resultNeedsReview','结果待核对'):workLabel('reasonUnavailable','原因待核对')}</span>`:RunTeamsWorkRecords.stateMarkup(w.state);
  const controls=action?`<span class="source-work-status-controls">${state}${action}</span>`:state;
- const role=currentExecution?`<button type="button" class="source-work-role source-work-current-execution" aria-label="查看当前执行" data-app-i18n-aria-label="pipelineWork.viewCurrentExecution" onclick="RunTeamsWorkRecords.openAttempt(${Number(currentExecution.id)})">${position}${ICON('chev')}</button>`:
+ const role=currentExecution?`<button type="button" class="source-work-role source-work-current-execution" data-attempt-focus="current-${Number(currentExecution.id)}" aria-label="查看当前执行" data-app-i18n-aria-label="pipelineWork.viewCurrentExecution" onclick="RunTeamsWorkRecords.openAttempt(${Number(currentExecution.id)})">${position}${ICON('chev')}</button>`:
   position?`<span class="source-work-role">${position}</span>`:'';
  return `<div class="work-record-meta source-work-progress">${controls}${role}${RunTeamsWorkRecords.timeMarkup(time)}</div>`;
 }
@@ -1637,7 +1670,7 @@ function workContent(selection,w,definition,names,interaction,workActions,status
  const systemHint=(key,fallback)=>`<p class="source-work-muted">${workLabel('systemNotice','系统提示')} · ${workLabel(key,fallback)}</p>`;
  const sourceLabel=configuredApproval?workLabel('configuredApproval','流程审批'):
   primary&&signingVerified&&!attention?workLabel('systemNotice','系统提示'):'';
- const summary=primary?RunTeamsWorkRecords.prose(primary):'';
+ const summary=primary?(w.state==='failed'?RunTeamsWorkRecords.failureReasonMarkup(primary):RunTeamsWorkRecords.prose(primary)):'';
  let currentBody=(sourceLabel?`<p class="source-work-muted">${sourceLabel}</p>`:'')+
   (labelChoicesWithSummary?`<div id="source_pipeline_question">${summary}</div>`:summary);
  const diagnostic=detail=>detail?`<p class="source-work-muted">${esc(detail)}</p>`:'';
@@ -1690,11 +1723,11 @@ function workContent(selection,w,definition,names,interaction,workActions,status
   if(activity)currentBody+=`<div class="doc-reader-prose work-record-report" data-pipeline-activity="${Number(currentExecution.id)}">${activity}</div>`;
  }
  let content=currentBody?`<div class="source-work-context">${currentBody}</div>`:'';
- if(selection.signingSetup)content+=signingConfigurationMarkup(selection)+actionBody;
+ if(selection.signingSetup)content+=(w.execution_blocked_by_restore?'':signingConfigurationMarkup(selection))+actionBody;
  const configurationNeeded=materialWait||!!frozen.pipeline_setup_required||
   (handoff.fields||[]).some(key=>selection.taskConfiguration?.fields?.some(field=>field.key===key));
  const inlineConfiguration=selection.humanRequest&&(materialWait||selection.humanRequest.options?.some(option=>option.input_mode)||feedbackConfigurationFields(selection).length);
- const configuration=inlineConfiguration?'':taskConfigurationMarkup(selection,position,configurationNeeded,configurationActions);
+ const configuration=inlineConfiguration||w.execution_blocked_by_restore?'':taskConfigurationMarkup(selection,position,configurationNeeded,configurationActions);
  if(configurationNeeded)content+=configuration;
  if(materialWait&&!selection.signingSetup)content+=actionBody;
  const historyRuns=currentExecution?runs.filter(run=>run!==currentExecution):runs;
@@ -1722,7 +1755,9 @@ function workDrawer(selection){const s=current(),w=selection.workflow;let body='
   const canCheck=stopped&&(w.retry_mode==='verify'||frozen.pipeline_unresolved||frozen.pipeline_recovery_pending);
   if(f.error)interaction+=host().operationError(typeof f.error==='string'||f.error.key==='controlFailed'?{key:'controlFailed'}:f.error,{inline:true});
   const operationLabel=f.busy||(f.retry?'retryControl':'checkControl');
-  if(f.pending){
+  if(w.execution_blocked_by_restore){
+   interaction=workLabel('restoredWork','这项任务已从备份恢复。你可以查看原执行记录，核对恢复前的操作结果。');
+  }else if(f.pending){
    const stageRetry=f.pending.action==='retry';
    const button=`<button type="button" ${stageRetry?'class="work-record-state source-work-retry" data-stage-recovery':'class="btn pri"'} onclick="${f.retry?'RunTeamsSourcePipelinePanels.retryFlow()':`RunTeamsSourcePipelinePanels.flow('${f.pending.action}')`}" ${f.busy?'disabled aria-busy="true"':''} data-app-i18n="pipelineBoard.${operationLabel}">${f.busy==='submitting'?'正在提交…':f.busy?'正在核对…':f.retry?'重试操作':'核对操作结果'}</button>`;
    if(stageRetry)statusAction=button;
@@ -1738,7 +1773,7 @@ function workDrawer(selection){const s=current(),w=selection.workflow;let body='
     interaction+=workflowHumanChoicesMarkup(topics,'source_pipeline_choice',selected,'RunTeamsSourcePipelinePanels.answer(document.getElementById(\'source_pipeline_response\')?.value||\'\',this.value)','source_pipeline_question');
    }
    const noteLabel=topics.length?workLabel('topicReturnNote','退回说明（选填）'):workLabel('note','决定说明');
-   const response=!topics.length||f.feedbackVisit===frozen.pipeline_visit?f.response||'':'';
+   const response=feedbackDraftText(f,frozen.pipeline_visit,!topics.length);
    interaction+=`<label class="lbl" for="source_pipeline_response">${noteLabel}</label><textarea class="input${topics.length?' source-work-custom-answer':''}" id="source_pipeline_response" oninput="RunTeamsSourcePipelinePanels.answer(this.value)">${esc(response)}</textarea>`;
    workActions=choices.map(option=>{
     const decision=option.decision;
@@ -1770,7 +1805,7 @@ function workDrawer(selection){const s=current(),w=selection.workflow;let body='
    const customReply=options.length?` placeholder="${esc(noteText)}" aria-label="${esc(noteText)}" data-app-i18n-placeholder="${noteKey}" data-app-i18n-aria-label="${noteKey}"`:'';
    if(!typed&&selected)responseBody+=`<label class="lbl" for="source_pipeline_response">${workLabel('legacyFeedbackNote','如需补充资料，请填写在这里')}</label>`;
    if(!typed||requiresText){
-    const input=`<textarea class="input${options.length?' source-work-custom-answer':''}" id="source_pipeline_response"${requiresText?' required maxlength="4000"':customReply} oninput="RunTeamsSourcePipelinePanels.answer(this.value)">${esc(sameVisit||f.feedbackVisit==null?f.response||'':'')}</textarea>`;
+    const input=`<textarea class="input${options.length?' source-work-custom-answer':''}" id="source_pipeline_response"${requiresText?' required maxlength="4000"':customReply} oninput="RunTeamsSourcePipelinePanels.answer(this.value)">${esc(feedbackDraftText(f,frozen.pipeline_visit,true))}</textarea>`;
     responseBody+=requiresText?`<div class="source-work-feedback-text"><label class="source-work-feedback-prompt" for="source_pipeline_response">${esc(selected.response_prompt)} ${workLabel('feedbackRequiredMark','（必填）')}</label>${input}</div>`:input;
    }
    interaction+=feedbackFields.length||requiresText?`<div class="settings-section-stack">${responseBody}</div>`:responseBody;

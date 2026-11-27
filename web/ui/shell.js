@@ -15,17 +15,31 @@
     return `<div class="rail-mode-switch" role="tablist" aria-label="侧栏内容" data-app-i18n-aria-label="shell.sidebarContent" onkeydown="RunTeamsShell.moveMode(event)">${[['team','工作区','flow'], ['bots','员工','users']].map(([key,label,glyph]) => `<button type="button" role="tab" data-rail-tab="${key}" aria-selected="${mode === key}" tabindex="${mode === key ? 0 : -1}" class="${mode === key ? 'on' : ''}" onclick="${select}('${key}')">${icon(glyph)}<span data-app-i18n="shell.mode.${key}">${label}</span></button>`).join('')}</div>`;
   }
 
-  function moveMode(event) {
-    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-    const buttons = [...event.currentTarget.querySelectorAll('[role="tab"]')];
+  function nextTab(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    const buttons = [...event.currentTarget.querySelectorAll('[role="tab"]:not(:disabled)')];
     const index = buttons.indexOf(event.target);
     if (index < 0) return;
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
       (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
-    const key = buttons[next].dataset.railTab;
-    buttons[next].click();
+    return buttons[next];
+  }
+
+  function moveMode(event) {
+    const next = nextTab(event);
+    if (!next) return;
+    const key = next.dataset.railTab;
+    next.click();
     requestAnimationFrame(() => document.querySelector(`.rail-mode-switch [data-rail-tab="${key}"]`)?.focus());
+  }
+
+  function moveWindowTab(event) {
+    const next = nextTab(event);
+    if (!next) return;
+    next.focus();
+    next.click();
   }
 
   // Only tab-local display counters are retained. Routes and business records
@@ -34,6 +48,12 @@
   const historyStorageKey = 'runteams_navigation_history_v1';
   let navigation = null;
   let historyMoving = false;
+  let historyGuard = null;
+  let interruptedTraversal = null;
+
+  function setHistoryGuard(guard) {
+    historyGuard = guard;
+  }
 
   function navigationState() {
     if (navigation) return navigation;
@@ -80,6 +100,49 @@
     global.history.go(direction);
   }
 
+  function historyShortcut(event) {
+    if (!global.chrome?.webview || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.defaultPrevented || event.isComposing || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+    if (document.getElementById('modalHost') || document.body.inert) return;
+    const direction = event.key === 'ArrowLeft' ? 'back' : 'forward';
+    const button = [...document.querySelectorAll(`[data-history-direction="${direction}"]:not(:disabled)`)].find(el => el.getClientRects().length);
+    if (!button) return;
+    event.preventDefault();
+    if (!event.repeat) button.click();
+  }
+
+  function handleHistoryChange(event) {
+    const next = global.history.state?.[historyKey];
+    const sameStack = next?.id === navigation.id && Number.isSafeInteger(next.index) && next.index >= 0;
+    if (sameStack && (interruptedTraversal || (next.index !== navigation.index && historyGuard?.needsSave()))) {
+      // A popstate arrives after the history cursor moves. Keep the editor mounted
+      // and restore its original entry before offering to save or discard.
+      event.stopImmediatePropagation();
+      const move = interruptedTraversal || {id:next.id, source:navigation.index, target:next.index};
+      if (next.index !== move.source) {
+        interruptedTraversal = move;
+        historyMoving = true;
+        syncHistoryControls();
+        global.history.go(move.source - next.index);
+        return;
+      }
+      interruptedTraversal = null;
+      historyMoving = false;
+      syncHistoryControls();
+      const available = () => navigation.id === move.id && navigation.index === move.source;
+      const resume = () => { if (available()) global.history.go(move.target - move.source); };
+      if (historyGuard.needsSave()) historyGuard.confirm(resume, available);
+      else resume();
+      return;
+    }
+    interruptedTraversal = null;
+    if (sameStack) navigation.index = next.index;
+    else { navigation = null; navigationState(); }
+    historyMoving = false;
+    saveNavigationState();
+    syncHistoryControls();
+  }
+
   function historyActions(icon, pending = false) {
     // Keep the rail's render signature stable as history availability changes.
     // Updating button properties must not remount a scrolled employee list.
@@ -94,9 +157,15 @@
     return windowActions(`<button class="rail-window-action rail-history-back" type="button" title="返回" aria-label="返回" data-app-i18n-aria-label="shell.settingsBack" data-app-i18n-title="shell.settingsBack" onclick="accountSettingsClose()">${icon('rail-back')}</button>`);
   }
 
+  const appleKeyboard = /Mac|iPhone|iPad/.test(global.navigator?.platform || '');
+  function commandShortcut(key) {
+    return {label: (appleKeyboard ? '⌘' : 'Ctrl+') + key, aria: (appleKeyboard ? 'Meta+' : 'Control+') + key};
+  }
+
   function topActions(icon, extra = '', options = {}) {
     const pending = options.pending === true;
-    return windowActions(`${historyActions(icon,pending)}<button class="rail-window-action rail-top-search" type="button" title="搜索（⌘K）" aria-label="搜索对话、智能体团队和文档" data-app-i18n-aria-label="shell.searchLabel" data-app-i18n-title="shell.searchTitle" aria-keyshortcuts="Meta+K" ${pending ? 'disabled' : ''} onclick="openRailSearch(this)">${icon('search-rail')}</button>${extra}<button class="rail-window-action rail-collapse" type="button" title="折叠侧边栏" aria-label="折叠侧边栏" data-app-i18n-aria-label="shell.collapse" data-app-i18n-title="shell.collapse" ${pending ? 'disabled' : ''} onclick="collapseRail()">${icon('rail-panel-close')}</button>`,pending);
+    const shortcut = commandShortcut('K');
+    return windowActions(`${historyActions(icon,pending)}<button class="rail-window-action rail-top-search" type="button" title="搜索（${shortcut.label}）" aria-label="搜索对话、智能体团队和文档" data-app-i18n-aria-label="shell.searchLabel" data-app-i18n-title="${appleKeyboard ? 'shell.searchTitle' : 'shell.searchTitleCtrl'}" aria-keyshortcuts="${shortcut.aria}" ${pending ? 'disabled' : ''} onclick="openRailSearch(this)">${icon('search-rail')}</button>${extra}<button class="rail-window-action rail-collapse" type="button" title="折叠侧边栏" aria-label="折叠侧边栏" data-app-i18n-aria-label="shell.collapse" data-app-i18n-title="shell.collapse" ${pending ? 'disabled' : ''} onclick="collapseRail()">${icon('rail-panel-close')}</button>`,pending);
   }
 
   function collapsedActions(icon) {
@@ -183,7 +252,7 @@
     if (global.requestAnimationFrame) global.requestAnimationFrame(() => {
       if (global.document?.querySelector('#rgWorkspaceTabs .workspace-tabs-scroll') !== tabsScroller) syncWindowTabs();
     });
-    return `<div class="workspace-tabs" role="tablist" aria-label="工作区标签页" data-app-i18n-aria-label="shell.workspaceTabs"><div class="workspace-tabs-scroll" onwheel="RunTeamsShell.scrollWindowTabs(event)"><div class="workspace-tabs-list">${rows.map((row, index) => {
+    return `<div class="workspace-tabs" role="tablist" aria-label="工作区标签页" data-app-i18n-aria-label="shell.workspaceTabs"><div class="workspace-tabs-scroll" onwheel="RunTeamsShell.scrollWindowTabs(event)"><div class="workspace-tabs-list" onkeydown="RunTeamsShell.moveWindowTab(event)">${rows.map((row, index) => {
       const active = row.key === activeKey, key = escape(row.key), displayKey = escape(row.displayKey||row.key), title = escape(row.title);
       const titleKey = row.titleKey || (Object.hasOwn(fixedTabTitles, row.key) ? fixedTabTitles[row.key] : ""), labelId = `workspace-tab-label-${index}`;
       const rowEvents = pending ? '' : 'onpointerdown="workspaceTabPointerDown(event,this.dataset.workspaceKey)" oncontextmenu="workspaceTabContextMenu(event,this.dataset.workspaceKey)"';
@@ -209,8 +278,17 @@
     // selection or metadata update keeps the scroller, buttons and images alive.
     if (!current || !incoming || current.length !== incoming.length ||
         current.some((tab, i) => (tab.dataset.workspaceDisplayKey||tab.dataset.workspaceKey) !== (incoming[i].dataset.workspaceDisplayKey||incoming[i].dataset.workspaceKey))) {
+      const focused = host.ownerDocument.activeElement;
+      const restoreFocus = host.contains(focused);
+      const focusedKey = focused?.closest('.workspace-tab')?.dataset.workspaceKey;
       host.innerHTML = markup;
       syncWindowTabs();
+      if (restoreFocus) {
+        const tab = [...host.querySelectorAll('.workspace-tab')].find(item => item.dataset.workspaceKey === focusedKey);
+        const control = focused.matches('.workspace-new') ? host.querySelector('.workspace-new') :
+          tab?.querySelector(focused.matches('.workspace-tab-close') ? '.workspace-tab-close' : '.workspace-tab-main');
+        (control || host.querySelector('.workspace-tab-main[aria-selected="true"]'))?.focus({preventScroll:true});
+      }
       return;
     }
     const attributes = (target, source) => {
@@ -293,16 +371,15 @@
   }
 
   function accountEntry({icon,...options}){if(typeof global.RunTeamsHost.shell.entry==='function')return global.RunTeamsHost.shell.entry({icon,...options});return `<div class="railfoot-wrap rail-settings-entry">${navigationItem({label:'设置',labelKey:'shell.settingsTitle',icon:icon('settings'),action:"openSettingsPage('general',{returnFocus:this})",className:'rail-settings-button'})}</div>`;}
-  global.RunTeamsShell = Object.freeze({navigationItem, historyActions, settingsToolbar, modeTabs, moveMode, topActions, collapsedActions, syncHistoryControls, recordNavigation, goHistory, trashEntry, footer, accountEntry, windowTabs, patchWindowTabs, syncWindowTabs, scrollWindowTabs, workspaceHeading, headerAction, pageHeader, frame, patchSections});
+  global.RunTeamsShell = Object.freeze({navigationItem, historyActions, commandShortcut, settingsToolbar, modeTabs, moveMode, moveWindowTab, topActions, collapsedActions, syncHistoryControls, recordNavigation, goHistory, setHistoryGuard, trashEntry, footer, accountEntry, windowTabs, patchWindowTabs, syncWindowTabs, scrollWindowTabs, workspaceHeading, headerAction, pageHeader, frame, patchSections});
   if (global.history && global.location) {
     navigationState();
-    global.addEventListener('popstate', () => {
-      const next = global.history.state?.[historyKey];
-      if (next?.id === navigation.id && Number.isSafeInteger(next.index) && next.index >= 0) navigation.index = next.index;
-      else { navigation = null; navigationState(); }
-      historyMoving = false;
-      saveNavigationState();
-      syncHistoryControls();
-    });
+    global.addEventListener('popstate', handleHistoryChange);
+    if (global.chrome?.webview) {
+      global.addEventListener('keydown', historyShortcut);
+      document.addEventListener('load', event => {
+        if (event.target.matches?.('iframe[data-rich-token]')) event.target.contentDocument?.addEventListener('keydown', historyShortcut);
+      }, true);
+    }
   }
 })(window);

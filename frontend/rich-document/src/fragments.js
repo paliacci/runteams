@@ -1,6 +1,7 @@
-import {editorContext,walkBlocks,blockLabel,separateHistory} from './editor-context.js';
+import {editorContext,walkBlocks,visitBlockReferences,blockLabel,separateHistory} from './editor-context.js';
 import {packAsset,unpackAsset} from './asset-store.js';
 import {request} from './host-bridge.js';
+import {visualDataLink} from './data-model.js';
 export const fragmentSchema='runteams.block-fragment/1';
 const clone=value=>JSON.parse(JSON.stringify(value));
 export async function captureFragment(editor,blocks){
@@ -18,7 +19,17 @@ export function cloneFragment(fragment,destinationSources,documentId){
  walkBlocks(blocks,b=>{if(b.id)blockIds.set(b.id,crypto.randomUUID());});
  for(const key of Object.keys(sources)){let next=key;if(Object.hasOwn(destinationSources,key)&&JSON.stringify(destinationSources[key])!==JSON.stringify(sources[key]))next=crypto.randomUUID();sourceIds.set(key,next);}
  const remapReference=props=>{if((!props.documentId||props.documentId===String(fragment.documentId??documentId))&&blockIds.has(props.blockId)){props.blockId=blockIds.get(props.blockId);props.documentId=String(documentId);}};
- walkBlocks(blocks,b=>{if(b.id)b.id=blockIds.get(b.id);if(b.props?.source)b.props.source=sourceIds.get(b.props.source);if(b.props?.dataKey){if(!dataKeys.has(b.props.dataKey))dataKeys.set(b.props.dataKey,crypto.randomUUID());b.props.dataKey=dataKeys.get(b.props.dataKey);}if(b.type==='reference')remapReference(b.props);if(Array.isArray(b.content))for(const inline of b.content)if(inline.type==='blockReference')remapReference(inline.props);});
+ walkBlocks(blocks,b=>{
+  if(['dataTable','barChart'].includes(b.type)&&(b.props?.source||b.props?.dataKey)){
+   const link=visualDataLink(b);
+   if(!dataKeys.has(link))dataKeys.set(link,crypto.randomUUID());
+   b.props.dataKey=dataKeys.get(link);
+   if(b.props.source)b.props.linkMode='key';
+  }
+  if(b.id)b.id=blockIds.get(b.id);
+  if(b.props?.source)b.props.source=sourceIds.get(b.props.source);
+  visitBlockReferences(b,remapReference);
+ });
  return {blocks,sources:Object.fromEntries(Object.entries(sources).map(([key,value])=>[sourceIds.get(key),value]))};
 }
 export async function insertFragment(editor,fragment,anchorId){
@@ -55,9 +66,10 @@ export function readClipboardFragment(html){
  if(!html)return null;if(html.length>64*1024*1024)throw Error('复制的内容过大，请使用导出文档。');const root=new DOMParser().parseFromString(html,'text/html'),encoded=root.querySelector('[data-runteams-fragment]')?.getAttribute('data-runteams-fragment');
  if(!encoded)return null;try{return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))));}catch{throw Error('复制的内容不完整，请重新复制。');}
 }
-export function handleFragmentPaste({event,editor}){
+export function handleFragmentPaste({event,editor,defaultPasteHandler}){
  let fragment;try{fragment=readClipboardFragment(event.clipboardData?.getData('text/html'));}catch(error){editorContext(editor).report(error.message);return true;}
- if(!fragment)return undefined;const anchor=editor.getTextCursorPosition().block.id;
+ if(!fragment)return defaultPasteHandler({plainTextAsMarkdown:false});
+ const anchor=editor.getTextCursorPosition().block.id;
  insertFragment(editor,fragment,anchor).catch(error=>editorContext(editor).report(error.message));return true;
 }
 export async function exportRecord(editor,record){const fragment=await captureFragment(editor,record.blocks);return {...record,assets:fragment.assets};}

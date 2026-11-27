@@ -1,6 +1,6 @@
 """Device backup closure for source trials; no work content enters asset export."""
 import os
-from pathlib import Path
+from runteams_core.foundation.regular_files import storage_path
 
 from runteams_core.authoring.creator_contracts import canonical, digest, strict_json, tree
 from runteams_core.authoring.compilation.creator_local_build import LocalBuilds
@@ -11,7 +11,7 @@ from runteams_core.authoring.source.creator_source_archive import inspect
 
 def write(path,raw):
     path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(raw);stream.flush();os.fsync(stream.fileno())
 
 
@@ -24,7 +24,7 @@ def pointers(root):
 
 
 def snapshot(source,destination,_scope,check):
-    source=Path(source);destination=Path(destination)
+    source=storage_path(source);destination=storage_path(destination)
     sources=source/'creator-sources'
     if sources.exists():
         store=LocalSources(sources,check)
@@ -60,7 +60,7 @@ def snapshot(source,destination,_scope,check):
 
 
 def verify(directory,_manifest):
-    directory=Path(directory);sources=directory/'creator-sources';index={}
+    directory=storage_path(directory);sources=directory/'creator-sources';index={}
     if sources.exists():
         store=LocalSources(sources)
         for path in sources.iterdir():

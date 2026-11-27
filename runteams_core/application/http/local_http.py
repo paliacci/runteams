@@ -9,6 +9,8 @@ import secrets
 import re
 import socketserver
 import sqlite3
+import sys
+import threading
 from urllib.parse import parse_qs, urlsplit
 
 from runteams_core.assets.library_assets import AssetConflict, MAX_SOURCE_BYTES
@@ -27,6 +29,8 @@ CAPABILITIES = ('library.read', 'assets.list', 'assets.create', 'assets.read', '
 
 class LocalServer(ThreadingHTTPServer):
     daemon_threads = True
+    # WebView2 can queue a burst of connections when a workspace page reloads.
+    request_queue_size = 128
     allow_reuse_address = True  # Restart after closed HTTP connections; never SO_REUSEPORT.
 
     def __init__(self, application, port):
@@ -43,8 +47,21 @@ class LocalServer(ThreadingHTTPServer):
         if (self.application.binding.root/'work/runteams.db').is_file() or any((self.application.binding.root/(kind+'-schedules')/'schedules.sqlite3').is_file() for kind in ('employee','pipeline')):
             self.application.runtime.activate_employee_host()
         self.application.automatic_backups.start()
-        try:return super().serve_forever(poll_interval)
-        finally:self.application.automatic_backups.close()
+        stopping = threading.Event()
+        if sys.platform == 'win32':
+            from runteams_core.conversations.windows_knowledge_viewers import reclaim_abandoned
+
+            def clean_reader_copies():
+                while not stopping.is_set():
+                    reclaim_abandoned()
+                    stopping.wait(60)
+
+            threading.Thread(target=clean_reader_copies, daemon=True, name='knowledge-viewer-cleanup').start()
+        try:
+            return super().serve_forever(poll_interval)
+        finally:
+            stopping.set()
+            self.application.automatic_backups.close()
 
     def server_bind(self):
         # HTTPServer's getfqdn performs DNS; this service has no DNS dependency.
@@ -131,7 +148,13 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.send_header('Content-Length', str(len(raw)))
             from runteams_core.application.http.ui_asset_versions import static_cache_control
             self.send_header('Cache-Control', static_cache_control(self.path, content_type, raw))
-            self.send_header('Content-Security-Policy', CSP.format(nonce=nonce).replace("frame-ancestors 'none'","frame-ancestors 'self'") if path == '/rich-document/dist/index.html' else CSP.format(nonce=nonce))
+            work_frames = ''
+            if ASSETS[path][0] == 'web/index.html':
+                work_frames = f' http://{self.server.application.work_frame_host}:*'
+            policy = CSP.format(nonce=nonce, work_frames=work_frames)
+            if path == '/rich-document/dist/index.html':
+                policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+            self.send_header('Content-Security-Policy', policy)
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('Connection', 'close')
@@ -167,6 +190,10 @@ class LocalHandler(BaseHTTPRequestHandler):
         mode = self._authentication()
         if not mode:
             return self._json(401, {'error': 'local_session_required'})
+        if self.command == 'GET' and parsed.path == '/api/desktop/work-active' and not parsed.query:
+            if mode != 'bearer':
+                return self._json(403, {'error': 'desktop_owner_required'})
+            return self._json(200, self.server.application.desktop_work_active())
         image_read = self.command == 'GET' and re.fullmatch(r'/api/chat/[1-9][0-9]*/attachment/[a-f0-9]{24}', parsed.path)
         archive_read = self.command == 'GET' and re.fullmatch(r'/api/backups/[a-f0-9-]{36}/download', parsed.path)
         library=self.server.application.binding.library_id;generation=self.server.application.backups.generation
@@ -196,20 +223,11 @@ class LocalHandler(BaseHTTPRequestHandler):
                     if parsed.query:
                         raise ValueError('导入参数无效。')
                     return self._json(200, knowledge_packages.receive_http(self, store, inspect_source))
-            if self.command == 'POST' and parsed.path == '/api/backups/import':
-                from runteams_core.storage.backups.backup_files import MAX_ARCHIVE
-                from runteams_core.storage.backups.local_backups import operation_id
-                lengths=self.headers.get_all('Content-Length',[]);operations=self.headers.get_all('X-RunTeams-Operation',[])
-                if parsed.query or self.headers.get_all('Transfer-Encoding') or len(lengths)!=1 or not lengths[0].isascii() or not lengths[0].isdigit() or len(operations)!=1:raise ValueError('备份上传请求无效。')
-                if self.headers.get_all('Content-Type',[])!=['application/zip']:return self._json(415,{'error':'请选择ZIP备份文件。'})
-                length=int(lengths[0])
-                if not 1<=length<=MAX_ARCHIVE:return self._json(413,{'error':'请选择不超过512MB的备份。'})
-                operation_id(operations[0]);self.connection.settimeout(30)
-                with self.server.application.request(request_scope):
-                    try:result=self.server.application.backups.upload(self.rfile,length,operations[0])
-                    except AssetConflict:raise
-                    except ValueError as error:raise LocalInputError(str(error)) from error
-                    return self._json(200,result)
+            backup_type=self.headers.get_all('Content-Type',[])
+            if self.command == 'POST' and (parsed.path in ('/api/backups/import','/api/backups/preview') or
+                                          parsed.path=='/api/backups/restore' and backup_type==['application/zip']):
+                from runteams_core.application.http import local_backup_http
+                return local_backup_http.receive(self,parsed,request_scope)
             if self.command == 'GET':
                 query = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True,
                                  max_num_fields=8)
@@ -242,6 +260,16 @@ class LocalHandler(BaseHTTPRequestHandler):
                 if self.headers.get('Origin')!=self.server.origin or self.headers.get('X-RunTeams-Work-Host')!='1':raise PermissionError('工作界面来源无效。')
                 with self.server.application.request(request_scope),self.server.application.runtime.scope():
                     return self._json(200,self.server.application.runtime.browser_work(data,self.server.origin))
+            if self.command == 'POST' and parsed.path == '/api/local-references/drop' and data:
+                # Only the desktop host can attest to paths from OS-backed file objects.
+                if mode != 'bearer' or expected != [library] or generations != [generation]:
+                    raise PermissionError('Native desktop selection required.')
+                if set(data) != {'paths'}:
+                    raise ValueError('Invalid file selection.')
+                from runteams_core.assets import local_references
+                app = self.server.application
+                with app.request(request_scope), app.runtime.scope():
+                    return self._json(200, local_references.prepare(data['paths']))
             result = self.server.application.dispatch(self.command, parsed.path, data, scope=request_scope)
             from runteams_core.application.http import pipeline_activity_http
             if parsed.path == pipeline_activity_http.PATH:

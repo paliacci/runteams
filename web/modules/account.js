@@ -83,8 +83,9 @@ globalThis.RunTeamsLocale?.onChange(()=>{if(S.settingsTab==='general'&&document.
 function generalSettingsPanel(){
  const prefs=accountSettingsPrefs(),ready=accountSettingsEditable(),native=S.nativeSettings,nativeDisabled=!native||S.nativeSettingsLoading||S.nativeSettingsSaving||!!S.nativeSettingsError,display=accountDeviceDisplayPrefs();
  const text=(key,fallback)=>globalThis.RunTeamsLocale?.t(key,{},fallback)??fallback;
+ const modifiedEnter=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?text('general.metaEnter','⌘Enter 发送'):text('general.ctrlEnter','Ctrl+Enter 发送');
  const label=(key,fallback)=>`<span data-app-i18n="${key}">${esc(text(key,fallback))}</span>`;
- return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','界面语言仅保存在此设备。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:text('general.metaEnter','⌘Enter 发送')}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息加入队列，当前回复结束后依次发送。')))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次窗口'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}${globalThis.RunTeamsBackups?.markup()||''}${globalThis.RunTeamsLibraryContinuation?.markup()||''}`;
+ return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','界面语言仅保存在此设备。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:modifiedEnter}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息加入队列，当前回复结束后依次发送。')))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次窗口'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}${globalThis.RunTeamsBackups?.markup()||''}${globalThis.RunTeamsLibraryContinuation?.markup()||''}`;
 }
 
 /* module-function:accountGeneralDisplayNotice */
@@ -153,7 +154,7 @@ function switchSettingsTab(tab,options={}){
 }
 
 /* module-function:setAccountTheme */
-function setAccountTheme(value){if(!['light','dark','system'].includes(value))return;S.account.theme=value;applyAccountTheme(value);saveAccountPrefs();if(typeof accountAppearanceSaveNotice==='function')accountAppearanceSaveNotice();document.querySelectorAll('[data-theme-value]').forEach(button=>{const selected=button.dataset.themeValue===value;button.classList.toggle('on',selected);button.setAttribute('aria-pressed',selected?'true':'false');});}
+function setAccountTheme(value){if(!['light','dark','system'].includes(value))return;S.account.theme=value;applyAccountTheme(value);if(saveAccountPrefs())void accountPersistDesktopAppearance('theme',value);if(typeof accountAppearanceSaveNotice==='function')accountAppearanceSaveNotice();document.querySelectorAll('[data-theme-value]').forEach(button=>{const selected=button.dataset.themeValue===value;button.classList.toggle('on',selected);button.setAttribute('aria-pressed',selected?'true':'false');});}
 // Account-local helpers; all durable application state stays on the host S.
 
 
@@ -357,12 +358,38 @@ function accountRetryNativeSetting(){if(S.nativeSettingsError)return accountRead
 async function accountSettingsRetrySave(forceRead=false){const pending=S.settingsPreferenceRetry;if(!pending)return;if(!pending.readOnly&&!forceRead){accountSettingsSave(pending.key,pending.value);return;}const context=settingsContext();await accountSettingsReadPreferences(true);if(context!==settingsContext())return;if(S.settingsPreferencesState==='ready'&&(S.settingsTab==='general'||!pending.readOnly||Object.entries(pending.patch||{[pending.key]:pending.value}).every(([key,value])=>S.settingsPreferences?.[key]===value))){S.settingsPreferenceError='';S.settingsPreferenceRetry=null;accountNotifyPreferencesChanged();}else S.settingsPreferenceError='保存结果尚未确认，请稍后重新读取。';accountSettingsPaint();}
 function accountDeviceDisplayPrefs(){let value={};S.appearanceDisplayReadFailed=false;try{value=JSON.parse(localStorage.getItem('runteams_device_display_v1')||'{}')||{};}catch(error){S.appearanceDisplayReadFailed=true;}return {interface_font_size:[12,13,14,16,18].includes(value.interface_font_size)?value.interface_font_size:14,code_font_size:[11,12,13,14,16,18].includes(value.code_font_size)?value.code_font_size:13,restore_windows:value.restore_windows!==false};}
 function accountApplyDisplayPrefs(){const prefs=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed)return;document.documentElement.style.setProperty('--interface-font-size',prefs.interface_font_size+'px');document.documentElement.style.setProperty('--interface-font-scale',String(prefs.interface_font_size/14));document.documentElement.style.setProperty('--code-font-size',prefs.code_font_size+'px');}
+function accountRestoreDesktopAppearance(appearance){
+ if(!appearance)return;
+ const {theme,...display}=appearance;
+ if(theme!==undefined){
+  localStorage.setItem('runteams_device_theme',theme);
+  S.account.theme=theme;applyAccountTheme(theme);
+ }
+ if(Object.keys(display).length){
+  const saved=accountDeviceDisplayPrefs();
+  if(S.appearanceDisplayReadFailed)throw Error('无法读取字号');
+  localStorage.setItem('runteams_device_display_v1',JSON.stringify({...saved,...display}));
+  accountApplyDisplayPrefs();
+ }
+}
+async function accountPersistDesktopAppearance(key,value){
+ const save=globalThis.RunTeamsLocalDesktop?.saveAppearance;
+ if(!save)return;
+ try{await save(key,value);}
+ catch{
+  const current=key==='theme'?S.account.theme:accountDeviceDisplayPrefs()[key];
+  if(current!==value)return;
+  const message=key==='theme'?'主题已应用，但未能保存。':key==='restore_windows'?'窗口恢复设置未能保存。':'字号未能保存。请重新选择字号。';
+  S.appearanceSaveFailures={...S.appearanceSaveFailures,[key]:{value,readOnly:false,message}};
+  accountSettingsPaint();
+ }
+}
 function accountSaveDisplaySetting(key,value){
  const allowed={interface_font_size:[12,13,14,16,18],code_font_size:[11,12,13,14,16,18],restore_windows:[true,false]};
  if(!allowed[key]?.includes(value))return;
  const previous=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed){accountSettingsPaint();return;}
  const next={...previous,[key]:value};let written=false;
- try{localStorage.setItem('runteams_device_display_v1',JSON.stringify(next));written=true;const saved=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed||saved[key]!==value)throw Error('设置未确认');if(S.appearanceSaveFailures)delete S.appearanceSaveFailures[key];accountApplyDisplayPrefs();}
+ try{localStorage.setItem('runteams_device_display_v1',JSON.stringify(next));written=true;const saved=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed||saved[key]!==value)throw Error('设置未确认');if(S.appearanceSaveFailures)delete S.appearanceSaveFailures[key];accountApplyDisplayPrefs();void accountPersistDesktopAppearance(key,value);}
  catch(error){S.appearanceSaveFailures={...S.appearanceSaveFailures,[key]:{value,readOnly:written,message:key==='restore_windows'?(written?'窗口恢复设置保存结果待确认。':'窗口恢复设置未能保存。'):(written?'字号保存结果待确认。请核对当前字号后再修改。':'字号未能保存。请重新选择字号。')}};if(key==='restore_windows')toast(S.appearanceSaveFailures[key].message,'err',written?'general.restoreSaveUnknown':'general.restoreSaveFailed');}
  accountSettingsPaint();
 }
@@ -405,11 +432,13 @@ function accountAppearanceSettings(){
  return `${settingsPageHead(label('settingsNav.appearance','外观'))}<div id="appearanceSaveNotice" aria-live="polite">${accountAppearanceNotice()}</div><section class="settings-section">${settingsSectionHead(label('appearance.theme','主题'))}<div class="appearance-options">${appearanceOption('system',label('appearance.system','跟随系统'))}${appearanceOption('light',label('appearance.light','浅色'))}${appearanceOption('dark',label('appearance.dark','深色'))}</div></section>${accountSettingsGroup(label('appearance.text','文字'),fontRow('interface_font_size','界面字号',[12,13,14,16,18])+fontRow('code_font_size','代码字号',[11,12,13,14,16,18]))}`;
 }
 function accountNotificationSettings(){
- const prefs=accountSettingsPrefs(),native=!!accountNativeSettingsBridge(),permission=native?S.nativeSettings?.notification_permission:typeof Notification!=='undefined'?Notification.permission:'unavailable',unsupported=permission==='unavailable',permissionUnknown=!!S.notificationPermissionError&&S.notificationPermissionRetry==='read',permissionUnreadable=native&&(!!S.nativeSettingsError||!!S.nativeSettingsLoading||!['default','granted','denied'].includes(permission)),off=unsupported||permissionUnreadable||permissionUnknown||!accountSettingsEditable()||prefs.notification_timing==='never';
+ const prefs=accountSettingsPrefs(),native=!!accountNativeNotificationBridge(),permission=native?S.nativeSettings?.notification_permission:typeof Notification!=='undefined'?Notification.permission:'unavailable',unsupported=permission==='unavailable',permissionUnknown=!!S.notificationPermissionError&&S.notificationPermissionRetry==='read',permissionUnreadable=native&&(!!S.nativeSettingsError||!!S.nativeSettingsLoading||!['default','granted','denied'].includes(permission)),off=unsupported||permissionUnreadable||permissionUnknown||!accountSettingsEditable()||prefs.notification_timing==='never';
  const label=(key,text)=>`<span data-app-i18n="notifications.${key}">${esc(text)}</span>`;
  const controlLabel=(html,key)=>html.replace(/<button\b/,`<button data-app-i18n-aria-label="notifications.${key}"`);
  const rows=[['confirmation','需要确认'],['information','需要补充信息'],['failure','工作失败'],['completion','工作完成']].map(([key,text])=>accountSettingsRow(label(key,text),controlLabel(accountSettingsSwitch(key,prefs[key],off),key))).join('');
  const openSettings=`<button type="button" class="btn" data-notification-settings data-app-i18n="notifications.openSettings" onclick="accountSettingsOpenNotificationSystem()">打开系统设置</button>`;
+ const windows=window.RunTeamsLocalDesktop?.settings;
+ const windowsButton=(enabled)=>`<button type="button" class="btn" data-notification-permission onclick="accountSettingsNotificationPermission(${enabled})" ${S.notificationPermissionPending?'disabled aria-busy="true"':''}>${enabled?label('allow','允许通知'):label('disable','关闭通知')}</button>`;
  let error='',reload=false,loadingKey='systemLoading',loadingText='正在读取系统通知权限…';
  if(S.notificationPermissionError){
   const key=permissionUnknown?'permissionUnknown':S.notificationPermissionRetry==='settings'?'openSettingsFailed':native?'deliveryFailed':'browserPermissionHint';
@@ -428,7 +457,13 @@ function accountNotificationSettings(){
  if(unsupported)system=`<p class="settings-footnote">${label('unsupported','当前环境不支持桌面通知。')}</p>`;
  else if(native&&(S.nativeSettingsLoading||!S.nativeSettingsError)&&!['default','granted','denied'].includes(permission)&&(!permissionUnknown||S.nativeSettingsLoading))system=accountSettingsGroup(systemTitle,accountSettingsRow(accountSettingsControlSkeleton('line','系统通知状态','notifications.systemLoading'),accountSettingsControlSkeleton('select','系统通知操作','notifications.systemLoading')));
  else if(!permissionUnreadable){
-  if(permission==='granted')system=accountSettingsGroup(systemTitle,accountSettingsRow(label('granted','系统通知已允许'),native?openSettings:''));
+  if(windows){
+   const blocked=S.nativeSettings?.notification_system_enabled===false;
+   const title=blocked?label('denied','系统通知未获允许'):permission==='granted'?label('granted','系统通知已允许'):label('allowDesktop','允许桌面通知');
+   system=accountSettingsGroup(systemTitle,accountSettingsRow(title,windowsButton(permission!=='granted')+openSettings,
+    blocked?label('systemPermissionHint','请在系统设置中允许 RunTeams 发送通知。'):label('allowHint','允许 RunTeams 显示工作提醒。')));
+  }
+  else if(permission==='granted')system=accountSettingsGroup(systemTitle,accountSettingsRow(label('granted','系统通知已允许'),native?openSettings:''));
   else if(permission==='denied')system=accountSettingsGroup(systemTitle,accountSettingsRow(label('denied','系统通知未获允许'),native?openSettings:'',native?label('systemPermissionHint','请在系统设置中允许 RunTeams 发送通知。'):label('browserPermissionHint','请在浏览器的网站设置中允许通知。')));
   else {
    const request=S.notificationPermissionPending?label('requesting','正在请求通知权限…'):label('allow','允许通知');
@@ -450,22 +485,34 @@ function accountFocusNotificationState(){
  const target=panel?.querySelector('[data-notification-retry]:not(:disabled)')||panel?.querySelector('[data-notification-settings], [data-notification-permission]:not(:disabled)')||panel?.querySelector('.settings-page-head h2');
  target?.focus({preventScroll:true});
 }
-async function accountSettingsNotificationPermission(){
+async function accountSettingsNotificationPermission(enabled=true){
  if(S.notificationPermissionPending||S.notificationPermissionRetry==='read')return;
  const focused=document.activeElement?.hasAttribute?.('data-notification-permission');
  S.notificationPermissionPending=true;S.notificationPermissionError='';S.notificationPermissionRetry='';accountSettingsPaint();
- try{if(accountNativeSettingsBridge()){const result=await accountNativeSettingsBridge().postMessage({action:'permission'});if(!['granted','denied'].includes(result?.notification_permission)||typeof result.prevent_sleep!=='boolean'||typeof result.launch_at_login!=='boolean'||!['background','quit'].includes(result.close_action))throw Error('通知权限未确认');S.nativeSettings=result;}else if(typeof Notification!=='undefined')await Notification.requestPermission();else throw Error('不支持通知');}
+ try{
+  if(window.RunTeamsLocalDesktop?.settings){
+   const result=await window.RunTeamsLocalDesktop.settings.postMessage({action:enabled?'notifications-enable':'notifications-disable'});
+   if(result?.enabled!==enabled||(Notification.permission==='granted')!==enabled)throw Error('通知权限未确认');
+   RunTeamsHost.lifecycle.pollNotifications();
+  }else if(accountNativeNotificationBridge()){const result=await accountNativeNotificationBridge().postMessage({action:'permission'});if(!['granted','denied'].includes(result?.notification_permission)||typeof result.prevent_sleep!=='boolean'||typeof result.launch_at_login!=='boolean'||!['background','quit'].includes(result.close_action))throw Error('通知权限未确认');S.nativeSettings=result;}else if(typeof Notification!=='undefined')await Notification.requestPermission();else throw Error('不支持通知');
+ }
  catch(error){S.notificationPermissionError='通知权限待确认，请重新读取系统通知权限后再设置。';S.notificationPermissionRetry='read';}
  finally{S.notificationPermissionPending=false;accountSettingsPaint();if(focused)accountFocusNotificationState();}
 }
 async function accountSettingsOpenNotificationSystem(){
- S.notificationPermissionError='';S.notificationPermissionRetry='';try{const bridge=accountNativeSettingsBridge();if(!bridge){S.notificationPermissionError='请在浏览器的网站设置中允许通知。';return;}const result=await bridge.postMessage({action:'notification_settings'});if(result?.ok!==true)throw Error('系统设置未打开');}catch(error){S.notificationPermissionError='未能打开系统通知设置，请从系统设置中打开 RunTeams 的通知选项。';S.notificationPermissionRetry='settings';}finally{accountSettingsPaint();}
+ if(window.RunTeamsLocalDesktop?.settings){
+  S.notificationPermissionError='';S.notificationPermissionRetry='';
+  try{if(!(await window.RunTeamsLocalDesktop.settings.postMessage({action:'notifications-settings'}))?.ok)throw Error();}
+  catch{S.notificationPermissionError='未能打开系统通知设置。';S.notificationPermissionRetry='settings';}
+  finally{accountSettingsPaint();}return;
+ }
+ S.notificationPermissionError='';S.notificationPermissionRetry='';try{const bridge=accountNativeNotificationBridge();if(!bridge){S.notificationPermissionError='请在浏览器的网站设置中允许通知。';return;}const result=await bridge.postMessage({action:'notification_settings'});if(result?.ok!==true)throw Error('系统设置未打开');}catch(error){S.notificationPermissionError='未能打开系统通知设置，请从系统设置中打开 RunTeams 的通知选项。';S.notificationPermissionRetry='settings';}finally{accountSettingsPaint();}
 }
 async function accountSettingsRetryNotifications(){
  const focused=document.activeElement?.hasAttribute?.('data-notification-retry');
  try{
   if(S.notificationPermissionRetry==='read'){
-   if(accountNativeSettingsBridge())await accountReadNativeSettings();
+   if(accountNativeNotificationBridge())await accountReadNativeSettings();
    else if(typeof Notification!=='undefined'&&['default','granted','denied'].includes(Notification.permission)){
     S.notificationPermissionError='';S.notificationPermissionRetry='';accountSettingsPaint();
    }
@@ -477,11 +524,11 @@ async function accountSettingsRetryNotifications(){
   S.notificationPermissionError='';
   await accountReadNativeSettings();
   accountNotifyPreferencesChanged();
-  if(!accountNativeSettingsBridge())RunTeamsHost.lifecycle.pollNotifications();
+  if(!accountNativeNotificationBridge())RunTeamsHost.lifecycle.pollNotifications();
   accountSettingsPaint();
  }finally{if(focused)accountFocusNotificationState();}
 }
-function accountNotifyPreferencesChanged(clear=false){const bridge=accountNativeSettingsBridge();if(bridge)bridge.postMessage({action:'notifications_changed',clear}).catch(()=>{S.notificationPermissionError='工作提醒暂时不可用，请重新读取服务状态。';accountSettingsPaint();});}
+function accountNotifyPreferencesChanged(clear=false){if(window.RunTeamsLocalDesktop?.settings){RunTeamsHost.lifecycle.pollNotifications();return;}const bridge=accountNativeNotificationBridge();if(bridge)bridge.postMessage({action:'notifications_changed',clear}).catch(()=>{S.notificationPermissionError='工作提醒暂时不可用，请重新读取服务状态。';accountSettingsPaint();});}
 
 
 
@@ -651,7 +698,7 @@ function accountToolsAddMenu(anchor){
 function accountToolsAddGuide(kind){
  const detail={key:'guide',context:settingsContext(),token:(S.settingsExtensionDialogSequence||0)+1,commands:[]};S.settingsExtensionDialogSequence=detail.token;S.settingsExtensionDetail=detail;
  const sources=(S.settingsExtensions?.channels||[]).filter(row=>row.ready&&['codex','claude-code'].includes(row.provider));
- if(kind==='mcp')detail.commands=sources.map(row=>({label:row.name||providerDefinition(row.provider)?.label||row.provider,command:accountExtensionShellArgument(row.runtime?.executable||(row.provider==='codex'?'codex':'claude'))+' mcp add --help'}));
+ if(kind==='mcp')detail.commands=sources.map(row=>({label:row.name||providerDefinition(row.provider)?.label||row.provider,command:accountExtensionCommand(row.runtime?.executable||(row.provider==='codex'?'codex':'claude'),'mcp add --help')}));
  const skill=kind==='skills',title=skill?'添加技能':'添加 MCP 连接',titleKey=skill?'addSkill':'addMcp';
  const body=skill?`<p>${toolsCopy('addSkillHint','将技能放入来源 Agent 的技能目录，然后重新读取。')}</p><p>${toolsCopy('addSkillDiscovery','Agent 会自动发现原生技能。插件附带的技能可通过插件目录添加。')}</p>`:`<p>${toolsCopy('addMcpHint','在对应 Agent 中添加 MCP 连接，然后重新读取。')}</p>`;
  const commands=detail.commands.map((command,index)=>`<p>${esc(command.label)} <button class="btn"${toolsAttrs('copyCommand')} onclick="accountCopySettingsExtensionCommand(${detail.token},${index})">复制命令</button></p><code class="install-command">${esc(command.command)}</code>`).join('');
@@ -773,14 +820,21 @@ async function accountReadSettingsExtensions(force=false){
  const read={context,mutation,selection,scope,force};S.settingsExtensionsRead=read;S.settingsExtensionsScope=scope;S.settingsExtensions=accountFilterSettingsExtensions(S.settingsExtensions,selection);S.settingsExtensionsState='loading';accountSettingsPaint();
  read.promise=(async()=>{try{const result=await modelChannelData().extensions(force,{settings:true,catalog,deferMcp});if(!result){if(S.settingsExtensionsRead===read){S.settingsExtensionsState='error';S.settingsExtensionsScope='';}return false;}if(context!==settingsContext()||S.settingsExtensionsRead!==read)return false;if(result.error)throw Error(result.error);if(read.mutation!==(S.channelMutationVersion||0))throw Error('渠道已改变，请重新读取');const confirmedSelection=environmentConnectedChannelIds().join(',');S.settingsExtensions=accountMergeSettingsExtensions(accountFilterSettingsExtensions(result,confirmedSelection),S.settingsExtensions);S.settingsExtensionsScope=scopeKey(deferMcp&&result.channels?.some(row=>row.read_states?.mcp_servers==='deferred')===true);S.settingsExtensionsState='ready';S.settingsExtensionsConfirmedScope=S.settingsExtensionsScope;return true;}catch(error){if(context===settingsContext()&&S.settingsExtensionsRead===read)S.settingsExtensionsState='error';return false;}finally{if(S.settingsExtensionsRead===read)S.settingsExtensionsRead=null;if(context===settingsContext())accountSettingsPaint();}})();return read.promise;
 }
-function accountExtensionShellArgument(value){return "'"+String(value).replaceAll("'","'\"'\"'")+"'";}
+function accountExtensionCommand(executable,subcommand,argument){
+ const windows=/^(?:[a-z]:[\\/]|\\\\)/i.test(executable)||(!executable.startsWith('/')&&/^Win/i.test(globalThis.navigator?.platform||''));
+ // PowerShell also treats typographic single quotes as string delimiters.
+ const quote=value=>"'"+(windows?String(value).replace(/['\u2018-\u201b]/g,"'$&"):String(value).replaceAll("'","'\"'\"'"))+"'";
+ const invocation=(windows?'& ':'')+quote(executable)+' '+subcommand;
+ return argument===undefined?invocation:invocation+' -- '+quote(argument);
+}
 function accountSettingsExtensionCommands(item,key){
  const source=accountSettingsExtensionSource(item),provider=accountSettingsExtensionProvider(item),exe=source.runtime?.executable||({codex:'codex','claude-code':'claude'}[provider]);if(!exe||!['codex','claude-code'].includes(provider)||key==='skills'||item._settingsStale||['error','loading'].includes(S.settingsExtensionsState))return [];
- const binary=accountExtensionShellArgument(exe),id=accountExtensionShellArgument(item.id||item.name||'');if(!item.id&&!item.name)return [];
+ const id=item.id||item.name;if(!id)return [];
+ const command=(subcommand,argument)=>accountExtensionCommand(exe,subcommand,argument);
  if(key==='available_plugins'&&(source.ready!==true||source.read_states?.plugins!=='ready'))return [];
- if(key==='available_plugins')return [{label:'安装插件',labelKey:'installPlugin',command:binary+' plugin '+(provider==='codex'?'add':'install')+' -- '+id},{label:'查看管理方式',labelKey:'viewManagement',command:binary+' plugin --help'}];
- if(key==='plugins')return [{label:'查看管理方式',labelKey:'viewManagement',command:binary+' plugin --help'},...(provider==='claude-code'?[{label:item.enabled===false?'启用插件':'停用插件',labelKey:item.enabled===false?'enablePlugin':'disablePlugin',command:binary+' plugin '+(item.enabled===false?'enable':'disable')+' -- '+id}]:[]),{label:'卸载插件',labelKey:'removePlugin',command:binary+' plugin '+(provider==='codex'?'remove':'uninstall')+' -- '+id}];
- return [{label:'查看连接配置',labelKey:'viewConnection',command:binary+' mcp get -- '+id},...(accountSettingsExtensionStatus(item,key)==='需要登录'?[{label:'登录此连接',labelKey:'signInConnection',command:binary+' mcp login -- '+id}]:[]),{label:'查看管理方式',labelKey:'viewManagement',command:binary+' mcp --help'}];
+ if(key==='available_plugins')return [{label:'安装插件',labelKey:'installPlugin',command:command(provider==='codex'?'plugin add':'plugin install',id)},{label:'查看管理方式',labelKey:'viewManagement',command:command('plugin --help')}];
+ if(key==='plugins')return [{label:'查看管理方式',labelKey:'viewManagement',command:command('plugin --help')},...(provider==='claude-code'?[{label:item.enabled===false?'启用插件':'停用插件',labelKey:item.enabled===false?'enablePlugin':'disablePlugin',command:command(item.enabled===false?'plugin enable':'plugin disable',id)}]:[]),{label:'卸载插件',labelKey:'removePlugin',command:command(provider==='codex'?'plugin remove':'plugin uninstall',id)}];
+ return [{label:'查看连接配置',labelKey:'viewConnection',command:command('mcp get',id)},...(accountSettingsExtensionStatus(item,key)==='需要登录'?[{label:'登录此连接',labelKey:'signInConnection',command:command('mcp login',id)}]:[]),{label:'查看管理方式',labelKey:'viewManagement',command:command('mcp --help')}];
 }
 function accountSettingsExtensionIdentity(item){return JSON.stringify([String(item.channel_id),String(item.id||item.name),String(item.plugin_id||'')]);}
 function accountSettingsExtensionDetail(key,index){
@@ -851,11 +905,12 @@ async function accountSettingsRetryAppInfo(button){
  }
 }
 function accountSettingsLoadTab(){const tab=S.settingsTab;if(tab==='about')accountSettingsReadAppInfo();if(tab==='channels')refreshSettingsChannels();if(tab==='tools')accountReadSettingsExtensions();RunTeamsHost.settings.load(tab);}
-function accountNativeSettingsBridge(){return window.webkit?.messageHandlers?.runteamsSettings;}
+function accountNativeSettingsBridge(){return window.RunTeamsLocalDesktop?.settings||accountNativeNotificationBridge();}
+function accountNativeNotificationBridge(){return window.webkit?.messageHandlers?.runteamsSettings;}
 function accountNativeNotificationStatus(value){if(!value||!['default','granted','denied'].includes(value.notification_permission)||typeof value.notification_alerts!=='boolean'||typeof value.notification_sound!=='boolean')return;S.nativeSettings={...S.nativeSettings,...value};if(['granted','denied'].includes(value.notification_permission)&&S.notificationPermissionRetry!=='settings'){S.notificationPermissionError='';S.notificationPermissionRetry='';}if(S.settingsTab==='notifications')accountSettingsPaint();}
 async function accountReadNativeSettings(){const bridge=accountNativeSettingsBridge();if(!bridge||S.nativeSettingsLoading||S.nativeSettingsSaving)return;S.nativeSettingsLoading=true;accountSettingsPaint();try{const value=await bridge.postMessage({action:'get',workspace:RunTeamsHost.session.workspace(S)});if(!value||typeof value.prevent_sleep!=='boolean'||typeof value.launch_at_login!=='boolean'||!['background','quit'].includes(value.close_action))throw Error('本机设置未确认');S.nativeSettings=value;S.nativeSettingsError='';S.nativeSettingsRetry=null;if(['default','granted','denied'].includes(value.notification_permission)&&S.notificationPermissionRetry!=='settings'){S.notificationPermissionError='';S.notificationPermissionRetry='';}}catch(error){S.nativeSettingsError='本机设置暂时无法读取';}finally{S.nativeSettingsLoading=false;accountSettingsStartRuntimeMonitor();accountSettingsPaint();}}
 async function accountSaveNativeSetting(key,value){const bridge=accountNativeSettingsBridge();if(!bridge||S.nativeSettingsSaving||S.nativeSettingsLoading||S.nativeSettingsError)return;S.nativeSettingsSaving=true;S.nativeSettingsError='';S.nativeSettingsRetry={key,value};accountSettingsPaint();try{const result=await bridge.postMessage({action:'set',key,value});if(!result||typeof result.prevent_sleep!=='boolean'||typeof result.launch_at_login!=='boolean'||!['background','quit'].includes(result.close_action)||result[key]!==value)throw Error('设置未确认');S.nativeSettings=result;S.nativeSettingsRetry=null;}catch(error){S.nativeSettingsError='本机设置未能保存，请重试。';}finally{S.nativeSettingsSaving=false;accountSettingsStartRuntimeMonitor();accountSettingsPaint();}}
-function accountSettingsStartRuntimeMonitor(){if(accountNativeSettingsBridge()){RunTeamsHost.lifecycle.notificationsReady?.();return;}if(S.settingsRuntimeTimer)return;S.settingsRuntimeTimer=setInterval(RunTeamsHost.lifecycle.pollNotifications,5000);RunTeamsHost.lifecycle.pollNotifications();}
+function accountSettingsStartRuntimeMonitor(){if(window.RunTeamsLocalDesktop?.settings)return;if(accountNativeNotificationBridge()){RunTeamsHost.lifecycle.notificationsReady?.();return;}if(S.settingsRuntimeTimer)return;S.settingsRuntimeTimer=setInterval(RunTeamsHost.lifecycle.pollNotifications,5000);RunTeamsHost.lifecycle.pollNotifications();}
 
 
 

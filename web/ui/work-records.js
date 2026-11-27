@@ -52,6 +52,7 @@
   return `<span class="work-record-state ${esc(tone)}" data-work-state="${esc(state)}" data-app-i18n="${copy.key}"${state==='returned'?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:''}>${esc(copy.label)}</span>`;
  }
  function prose(value){return `<div class="doc-reader-prose work-record-report">${renderMarkdown(String(value||''))}</div>`;}
+ function failureReasonMarkup(reason){return `<p class="work-record-failure-reason">${esc(reason)}</p>`;}
  function taskSection(selection,key,title,body,defaultOpen=true){
   const id=Number(selection.workflow.id),expanded=selection.workSections?.[key]??defaultOpen;
   return RunTeamsEmployeeDrawerHeader.section({id:`source-work-${id}-${key}`,stateKey:key,title,body,
@@ -82,7 +83,9 @@
    attrs:`aria-label="任务详情" data-app-i18n-aria-label="pipelineWork.details" data-source-workflow-id="${Number(selection.workflow?.id||selection.workflowId||selection.id)}"`});
  }
  function rowMarkup({key,title,summary,state,updated_at,created_at,report_document,icon,role,executionRole,returnTo,previousTime},action,attributes=''){
-  const value=String(summary||''),plain=(report_document||role!==undefined?value:value.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[*_`#]/g,'')).replace(/\s+/g,' ').trim();
+  const value=String(summary||'');
+  const literal=state==='failed'||report_document||role!==undefined;
+  const plain=(literal||!value?value:renderMarkdown(value,{plainText:true})).replace(/\s+/g,' ').trim();
   const name=title||text('untitled','未命名工作');
   const badge=role===undefined?stateMarkup(state,returnTo):'';
   const description=plain?`<span class="result-delivery-conclusion"${icon||role!==undefined||executionRole!==undefined?` title="${esc(plain)}"`:''}>${esc(plain)}</span>`:'';
@@ -200,7 +203,7 @@
    needsReply&&Number(work.snapshot_json.work_chat_id||work.snapshot_json.source?.chat_id)>0?
     '<button type="button" class="btn pri" onclick="RunTeamsWorkRecords.continueEmployeeTask()"><span data-app-i18n="workflowDetail.continueConversation">继续处理</span></button>':'';
   const queued=ongoing&&!activity&&!summary?'<p class="source-work-muted" data-app-i18n="workflowDetail.waiting">等待员工开始工作。</p>':'';
-  const lead=summary?prose(summary):'';
+  const lead=summary?(work.state==='failed'?failureReasonMarkup(summary):prose(summary)):'';
   let body=failure+`<div class="source-work-content settings-section-stack">${lead||activity||queued||actions?`<div class="source-work-context">${lead}${activity}${queued}${actions?detailDrawerActions(actions):''}</div>`:''}`;
   const {files}=taskDeliveries(work);
   const deliverables=files.length?taskSection(selection,'deliveries','<span data-app-i18n="pipelineWork.deliveryItems">交付物</span>',
@@ -417,7 +420,7 @@
    return rowMarkup({key:'attempt-'+run.id,title,
     summary,
     executionRole:executionPosition(run)||run.employee_name||'',...executionState(work,run),updated_at:run.updated_at,created_at:run.created_at,previousTime:previous?.updated_at||previous?.created_at||null},
-    'RunTeamsWorkRecords.openAttempt(Number(this.dataset.attemptId))',`data-attempt-id="${Number(run.id)}"`);
+    'RunTeamsWorkRecords.openAttempt(Number(this.dataset.attemptId))',`data-attempt-id="${Number(run.id)}" data-attempt-focus="record-${Number(run.id)}"`);
   }).join('');
   return rows?`<div class="result-delivery-list work-record-list work-execution-list" role="list" aria-label="${esc(label)}">${rows}</div>`:`<p class="work-record-empty">${esc(text('noExecutions','尚无执行记录。'))}</p>`;
  }
@@ -561,6 +564,19 @@
   if(!selection?.attemptContext||selection.status!=='ready')return;
   if(['running','needs_human','blocked'].includes(selectedResult(selection)?.state))return readAttempt(selection,{silent:true});
  }
+ function focusAttemptControl(key){
+  if(!key||document.activeElement!==document.body)return;
+  const control=document.querySelector('#rgDrawer button[data-attempt-focus="'+CSS.escape(key)+'"]');
+  if(control?.getClientRects().length){control.focus({preventScroll:true});return;}
+  if(!S.sel?.workflow||key.startsWith('back-'))return;
+  // The current execution can become a history row while its detail is open.
+  const runId=key.slice(key.lastIndexOf('-')+1);
+  const row=document.querySelector('#rgDrawer button[data-attempt-id="'+CSS.escape(runId)+'"]');
+  const section=row?.closest('.work-execution-section');
+  const target=[row,section?.querySelector('[data-execution-count]'),section?.querySelector('.settings-section-toggle')]
+   .find(button=>button?.getClientRects().length);
+  target?.focus();
+ }
  function openAttempt(runId){
   const previous=S.sel,work=previous?.type==='source-pipeline'&&previous.id==='work'||previous?.employeeTask?previous.workflow:null;
   const independent=!!previous?.employeeTask;
@@ -569,9 +585,12 @@
   const runs=work?.employee_runs||record?.attempts||record?.contributions||[];
   if(!Number.isSafeInteger(runId)||!runs.some(run=>Number(run.id)===runId)||!(independent?independentTaskCurrent(previous):pipelineCurrent(reference)))return;
   const selection={type:'core-results',id:'execution-detail',scope:{...(reference?{source_pipeline_reference:reference}:{}),workflow_id:Number(work?.id||record.workflow_id)},status:'loading',data:null,
-   returnTo:previous,attemptContext:{runId,workflowId:Number(work?.id||record.workflow_id),account:workspaceAccountCacheToken(),url:location.pathname+location.search+location.hash,
+   returnTo:previous,attemptContext:{runId,returnFocus:document.activeElement?.dataset?.attemptFocus,workflowId:Number(work?.id||record.workflow_id),account:workspaceAccountCacheToken(),url:location.pathname+location.search+location.hash,
     ...(independent?{independent:true,taskScope:independentTaskScope()}:{} )}};
-  selectDetailWorkspace(selection);return readAttempt(selection);
+  selectDetailWorkspace(selection);
+  const read=readAttempt(selection);
+  if(selection.attemptContext.returnFocus)focusAttemptControl('back-'+runId);
+  return read;
  }
  function retryAttempt(){if(S.sel?.attemptContext)return readAttempt(S.sel);}
  function attemptSection(selection,key,title,body){
@@ -593,6 +612,7 @@
   const selection=S.sel;if(!selection?.attemptContext||!attemptCurrent(selection))return;
   const parent=selection.returnTo,s=RunTeamsSourcePipelines.taskWorkspace();
   selectDetailWorkspace(parent);setAppUrl(selection.attemptContext.url,true);render();restore(parent);
+  focusAttemptControl(selection.attemptContext.returnFocus);
   if(parent.type==='source-pipeline'&&parent.id==='work')void RunTeamsSourcePipelines.refreshOpenWork(s,parent,{force:true});
   else if(parent.employeeTask)void refreshEmployeeTask(parent);
  }
@@ -814,7 +834,7 @@
  },true);
  window.setInterval?.(()=>refreshVisibleTask(),2000);
  window.addEventListener('focus',()=>refreshVisibleTask(true));
- window.RunTeamsWorkRecords=Object.freeze({taskSection,toggleTaskSection,taskDetailMarkup,employeeTaskDrawer,refreshEmployeeTask,continueEmployeeTask,openTaskDelivery,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,rowMarkup,deliveryRowMarkup,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,attemptsMarkup,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,openAttempt,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,taskBackMarkup,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
+ window.RunTeamsWorkRecords=Object.freeze({taskSection,toggleTaskSection,taskDetailMarkup,employeeTaskDrawer,refreshEmployeeTask,continueEmployeeTask,openTaskDelivery,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,rowMarkup,deliveryRowMarkup,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,attemptsMarkup,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,taskBackMarkup,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
  window.addEventListener('runteams:business-scope-will-change',()=>saved.clear());
  window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-work-record-time]')){

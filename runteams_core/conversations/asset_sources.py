@@ -9,10 +9,13 @@ import json
 import os
 import tempfile
 import secrets
+import sys
 import threading
 import time
 from runteams_core.assets import knowledge_archive
+from runteams_core.authoring.creator_contracts import CreatorContractError
 from runteams_core.documents import office_text
+from runteams_core.foundation.regular_files import storage_path
 
 from runteams_core.storage import device_data
 
@@ -237,6 +240,12 @@ def catalog(bank, offset=0, *, bundled=None, limit=CATALOG_SIZE, include_persona
         if limit is None:
             limit = count + len(bundled)
     items = [dict(r) for r in rows]
+    if sys.platform == 'win32':
+        for item in items:
+            if item['pages'] == 0 and Path(item['name']).suffix.lower() == '.doc':
+                # Older libraries stored the original without a Word text index.
+                # As with bundled files, the first excerpt determines the page count.
+                item.pop('pages')
     start = max(0, offset-count)
     keys = sorted(bundled, key=lambda k: (bundled[k]['path'], k))
     for key in keys[start:start+limit-len(items)]:
@@ -245,6 +254,25 @@ def catalog(bank, offset=0, *, bundled=None, limit=CATALOG_SIZE, include_persona
                       'employee_name':r.get('employee_name')})
     total = count + len(keys)
     return {'sources':items, 'total':total, 'next_offset':offset+limit if offset+limit<total else None}
+
+
+def _index_unread_word(bank, source):
+    with device_data.connect(readonly=True) as c:
+        row = c.execute(
+            "SELECT name,revision,original FROM asset_sources WHERE id=? AND bank=? AND pages=0 "
+            "AND lower(name) LIKE '%.doc' AND length(original)<=?", (source, bank, office_text.MAX_XML)).fetchone()
+    if row is None:
+        return
+    pages = readable_pages(row['name'], row['original'])
+    if not pages:
+        return
+    # Decode outside the write transaction. A concurrent replacement keeps its own index.
+    with device_data.connect() as c:
+        changed = c.execute('UPDATE asset_sources SET pages=? WHERE id=? AND bank=? AND revision=? AND pages=0',
+            (len(pages), source, bank, row['revision'])).rowcount
+        if changed:
+            c.executemany('INSERT INTO asset_source_pages(source_id,page,text) VALUES(?,?,?)',
+                ((source, index, text) for index, text in enumerate(pages, 1)))
 
 
 def excerpt(bank, source, page, offset, *, bundled=None):
@@ -267,6 +295,8 @@ def excerpt(bank, source, page, offset, *, bundled=None):
         return {'name':name,'revision':row['sha256'],'pages':len(pages),'page':page,'offset':offset,'length':len(text),
                 'text':text[offset:offset+EXCERPT_SIZE],
                 'next_offset':offset+EXCERPT_SIZE if offset+EXCERPT_SIZE<len(text) else None}
+    if sys.platform == 'win32':
+        _index_unread_word(bank, source)
     with device_data.connect(readonly=True) as c:
         row = c.execute(
             'SELECT s.name,s.revision,s.pages,p.page,substr(p.text,?,?) AS text,length(p.text) AS length '
@@ -310,7 +340,8 @@ def original(bank, source, bundled, directory, *, for_work=False):
 
 
 def _write_original(src, name, size, sha, directory, for_work=False):
-    directory = Path(directory)
+    destination = Path(directory)
+    root = directory = storage_path(destination)
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError('资料输出目录无效。')
     if for_work:
@@ -320,24 +351,42 @@ def _write_original(src, name, size, sha, directory, for_work=False):
                 raise ValueError('知识库工作目录无效。')
             directory.mkdir(mode=0o700, exist_ok=True)
     target = directory / Path(name).name
-    if target.exists():
-        with knowledge_archive.regular(target) as existing:
-            knowledge_archive.copy_checked(existing, None, size, sha)
-    else:
-        with tempfile.NamedTemporaryFile(dir=directory) as temp:
-            knowledge_archive.copy_checked(src, temp, size, sha)
-            temp.flush()
+    result = {'name':name, 'path':str(destination / target.relative_to(root)), 'size':size}
+    if not target.exists():
+        temp = tempfile.NamedTemporaryFile(dir=directory, delete=False)
+        try:
+            with temp:
+                knowledge_archive.copy_checked(src, temp, size, sha)
             try:
-                os.link(temp.name, target)
+                # Windows rename publishes without replacing an existing name, including on exFAT.
+                if os.name == 'nt':
+                    os.rename(temp.name, target)
+                else:
+                    os.link(temp.name, target)
             except FileExistsError:
-                with knowledge_archive.regular(target) as existing:
-                    knowledge_archive.copy_checked(existing, None, size, sha)
-    return {'name':name,'path':str(target),'size':size}
+                pass
+            else:
+                return result
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
+    with knowledge_archive.regular(target) as existing:
+        try:
+            knowledge_archive.copy_checked(existing, None, size, sha)
+        except CreatorContractError as error:
+            raise CreatorContractError('knowledge_name_conflict', '目标文件夹已有内容不同的同名文件。请选择其他文件夹。') from error
+    return result
+
+
+_viewer_lock = threading.Lock()
 
 
 @cache
-def _viewer_directory():
-    return tempfile.TemporaryDirectory(prefix='runteams-knowledge-')
+def _viewer_directory(sha):
+    # Each digest owns its directory, without adding a 64-character path component.
+    if os.name == 'nt':
+        from runteams_core.conversations.windows_knowledge_viewers import ViewerDirectory
+        return ViewerDirectory()
+    return tempfile.TemporaryDirectory(prefix='runteams-knowledge-', dir=storage_path(tempfile.gettempdir()))
 
 
 def open_original(bank, source, bundled):
@@ -362,11 +411,22 @@ def open_original(bank, source, bundled):
             return {'kind':'text', 'text':output.getvalue().decode('utf-8-sig', errors='replace')}
 
         # External readers need a stable copy after the request returns.
-        directory = Path(_viewer_directory().name) / sha
-        directory.mkdir(mode=0o700, exist_ok=True)
-        path = _write_original(stream, name, size, sha, directory)['path']
+        with _viewer_lock:
+            viewer = _viewer_directory(sha)
+            directory = Path(viewer.name)
+        shell_directory = Path(tempfile.gettempdir()) / directory.name
+        viewer_name = Path(name).name
+        if os.name == 'nt' and len(str(shell_directory / viewer_name).encode('utf-16-le')) >= 520:
+            # Some associated readers accept the open request but cannot play a MAX_PATH filename.
+            # Only the viewer copy gets a shorter name. Library and export names stay intact.
+            viewer_name = 'original' + suffix
+        path = _write_original(stream, viewer_name, size, sha, directory)['path']
     os.chmod(path, 0o400)
-    file_manager.open_path(path)
+    if os.name == 'nt':
+        with _viewer_lock:
+            viewer.record(path, handing_off=True)
+    # Third-party readers receive an ordinary shell path.
+    file_manager.open_path(str(shell_directory / viewer_name))
     return {'kind':'opened'}
 
 
@@ -390,6 +450,8 @@ def drawer(data):
             ref = employee_binding.authoring_reference(session)
         else:
             bound = asset_memory._binding(cid)
+            if bound and session['subject_type'] == 'employee' and not bound['writable'] and not args:
+                return {'direct_chat_required': True, 'sources': [], 'total': 0}
             if not bound or not bound['writable'] or session['subject_type'] != 'employee':
                 raise PermissionError('请在员工的直属对话中打开知识库。')
             ref = bound['reference']

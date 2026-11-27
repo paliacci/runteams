@@ -17,6 +17,7 @@ import uuid
 import threading
 from functools import lru_cache
 
+from runteams_core.foundation.regular_files import sqlite_file_uri
 from runteams_core.storage import local_database
 from runteams_core.conversations.workspace_context import selected
 
@@ -71,7 +72,7 @@ def check(expected):
 
 
 def _knowledge_schema(version):
-    knowledge = (resource_root() / 'contracts/device-asset-knowledge.sql').read_text()
+    knowledge = (resource_root() / 'contracts/device-asset-knowledge.sql').read_text(encoding='utf-8')
     if version < 8:
         knowledge = knowledge.split('ALTER TABLE asset_sources', 1)[0]
     return knowledge if version >= 7 else knowledge.replace('pages >= 0', 'pages > 0')
@@ -80,11 +81,11 @@ def _knowledge_schema(version):
 @lru_cache(maxsize=8)
 def schema(version=SCHEMA_VERSION):
     directory = resource_root() / 'contracts'
-    statements = [(directory / name).read_text() for name in ('device-user-data.sql', 'chat-tables.sql')]
+    statements = [(directory / name).read_text(encoding='utf-8') for name in ('device-user-data.sql', 'chat-tables.sql')]
     statements.append('CREATE INDEX device_messages_chat ON chat_messages(chat_id,id);')
-    statements.extend((directory / name).read_text() for name in (
+    statements.extend((directory / name).read_text(encoding='utf-8') for name in (
         'device-creator-work.sql', 'device-runtime-links.sql'))
-    statements.append((directory / 'device-collections.sql').read_text())
+    statements.append((directory / 'device-collections.sql').read_text(encoding='utf-8'))
     if version >= 6:
         statements.append(_knowledge_schema(version))
     return '\n'.join(statements)
@@ -165,7 +166,7 @@ def connect(*, readonly=False):
             active['failed'] = True
             raise
         return
-    c = sqlite3.connect(path, timeout=30)
+    c = sqlite3.connect(sqlite_file_uri(path), uri=True, timeout=30)
     if stat.S_IMODE(path.stat().st_mode) != 0o600:
         path.chmod(0o600)
     c.row_factory = sqlite3.Row

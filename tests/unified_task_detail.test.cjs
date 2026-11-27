@@ -28,6 +28,53 @@ function task(state, runs = []) {
     snapshot_json: {schema: 'runteams.employee-chat-work/v1', work_chat_id: 7}, employee_runs: runs, artifacts: []}};
 }
 
+test('opening an execution by keyboard and returning while it loads restores the original control', async () => {
+  const {context, ui} = fixture();
+  const reference = {source_id: 'pipeline'};
+  const parent = {type: 'source-pipeline', id: 'work', workflow: {id: 42,
+    snapshot_json: {pipeline_work: {reference}}, employee_runs: [{id: 7}]}};
+  let finishRead;
+  const doc = context.document;
+  const button = key => ({dataset: {attemptFocus: key}, getClientRects: () => [1], focus() { doc.activeElement = this; }});
+  const entry = button('record-7'), back = button('back-7');
+  doc.body = {}; doc.activeElement = entry;
+  doc.querySelector = selector => selector.includes('"back-7"') ? back : entry;
+  Object.assign(context, {
+    S: {sel: parent}, CSS: {escape: String}, location: {pathname: '/pipelines/test', search: '', hash: ''},
+    selectDetailWorkspace(selection) { context.S.sel = selection; }, setAppUrl() {},
+    render() { doc.activeElement = doc.body; },
+    RunTeamsSourcePipelines: {taskWorkspace: () => ({reference}), referenceKey: ref => ref.source_id,
+      request: () => new Promise(resolve => { finishRead = resolve; }), refreshOpenWork() {}},
+  });
+  const pending = ui.openAttempt(7);
+  assert.equal(doc.activeElement, back);
+  ui.returnFromAttempt();
+  assert.equal(context.S.sel, parent);
+  assert.equal(doc.activeElement, entry);
+  const elsewhere = {}; doc.activeElement = elsewhere;
+  finishRead({workflow: parent.workflow});
+  await pending;
+  ui.focusAttemptControl('record-7');
+  assert.equal(doc.activeElement, elsewhere);
+});
+
+test('when a running execution moves into history, focus follows its row or the control that reveals it', () => {
+  const {context, ui} = fixture();
+  const doc = context.document;
+  const control = () => ({visible: true, getClientRects() { return this.visible ? [1] : []; },
+    focus() { doc.activeElement = this; }});
+  const row = control(), earlier = control(), heading = control();
+  row.closest = () => ({querySelector: selector => selector === '[data-execution-count]' ? earlier : heading});
+  doc.querySelector = selector => selector.endsWith('[data-attempt-id="7"]') ? row : null;
+  context.S = {sel: {workflow: {id: 42}}}; context.CSS = {escape: String}; doc.body = {};
+  for (const target of [row, earlier, heading]) {
+    doc.activeElement = doc.body;
+    ui.focusAttemptControl('current-7');
+    assert.equal(doc.activeElement, target);
+    target.visible = false;
+  }
+});
+
 test('independent and pipeline tasks use the same task shell while loading', () => {
   const {context, ui} = fixture();
   const independent = ui.employeeTaskDrawer({type: 'core-workflow', id: 42, loading: true, recordTitle: 'Original task'});
@@ -57,6 +104,39 @@ test('a completed independent task shows the latest result with no conversation 
   assert.match(view.body, /source-work-context.*Current result/);
   assert.match(view.body, /pipelineWork.objective/);
   assert.doesNotMatch(view.body, /查看对话|继续处理|确认并继续|continueEmployeeTask/);
+});
+
+test('failed execution rows preserve diagnostic identifiers and Windows filenames in the preview and tooltip', () => {
+  const {ui} = fixture();
+  const reason = String.raw`Missing approval_request in C:\QA_资料\工单#2\*.json`;
+  const run = {id: 17, state: 'failed', failure_reason: reason};
+  const row = ui.attemptsMarkup({snapshot_json: {}}, [run]);
+  assert.ok(row.includes(`title="${reason}">${reason}</span>`));
+});
+
+test('failed task diagnostics preserve literal text instead of passing paths through Markdown', () => {
+  const {context, ui} = fixture();
+  context.renderMarkdown = value => '[Markdown] ' + value;
+  context.esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const reason = String.raw`Missing C:\输入 QA\_待复核_\工单 #2.json` + '\nExpected <input> & metadata';
+  const view = ui.employeeTaskDrawer(task('failed', [{id: 17, state: 'failed', failure_reason: reason}]));
+  const escaped = context.esc(reason);
+  assert.ok(view.body.includes('<p class="work-record-failure-reason">' + escaped + '</p>'));
+  assert.ok(!view.body.includes('[Markdown] ' + reason));
+});
+
+test('formatted execution previews use the Markdown reader’s plain text, including punctuation within code', () => {
+  const {context, ui} = fixture();
+  const path = String.raw`C:\输入 QA\_待复核_\工单 #2.json`;
+  const summary = '**已读入** `' + path + '`';
+  context.renderMarkdown = (source, options) => {
+    assert.equal(source, summary);
+    assert.equal(options.plainText, true);
+    return '已读入 ' + path;
+  };
+  const run = {id: 18, state: 'completed', work_name: '读取文件', output_json: {summary}};
+  const row = ui.attemptsMarkup({snapshot_json: {}}, [run]);
+  assert.ok(row.includes('title="已读入 ' + path + '">已读入 ' + path + '</span>'));
 });
 
 test('pipeline execution badges follow the recorded result regardless of column order', () => {

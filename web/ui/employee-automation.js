@@ -141,8 +141,7 @@
    attrs:`role="dialog" aria-modal="true" aria-label="${title}" data-app-i18n-aria-label="${titleKey}"`,
    closeAction:`RunTeamsEmployeeAutomation.closeTemplate(${index})`,
    body:`<div class="employee-schedule-content employee-automation-template-review">
-    <h4>${esc(item.name)}</h4><p class="help">${esc(automationListSchedule(item))}
-     ${item.schedule_kind==='interval'?'':` · ${esc(item.schedule.timezone)}`}</p>
+    <h4>${esc(item.name)}</h4><p class="help">${esc(automationListSchedule(item))}</p>
     <p class="employee-automation-template-objective">${esc(item.objective)}</p>
     <p class="help">${canImport?copy('scheduledAutomation.templatePaused','添加后保持暂停。核对设置后可启用。'):copy('scheduledAutomation.templateReadOnly','此资产的模板仅供查看。')}</p>
     <div data-automation-template-inputs>${hasInputs?RunTeamsSkeletons.region('parameters',undefined,'scheduledAutomation.loadingInputs'):''}</div>
@@ -207,9 +206,23 @@
   blocked:['scheduledAutomation.needsAttention','需要处理'],interrupted:['scheduledAutomation.needsReview','需要核对'],
   skipped:['automationList.skipped','已跳过'],canceled:['workRecords.state.canceled','已停止']
  };
- function runState(status){
+ function runState({status,workflow_state}){
+  if(status==='blocked'){
+   if(workflow_state==='needs_approval')return ['workRecords.state.needs_approval','等待审批'];
+   if(workflow_state==='needs_human')return ['workRecords.state.needs_human','待人工处理'];
+  }
   const key=status==='waiting'?'running':status==='cancelled'?'canceled':status;
   return Object.hasOwn(runStates,key)?runStates[key]:['workRecords.state.unknown','状态未知'];
+ }
+ function runReason({status,reason}){
+  if(status==='skipped'){
+   if(reason==='用户已跳过这一次定时。')return copy('scheduledAutomation.skippedByUser',reason);
+   if(reason==='触发时智能体团队已在垃圾箱，本次未创建工作。')return copy('scheduledAutomation.skippedInTrash','团队已在垃圾箱，本次未创建任务。');
+   if(reason==='员工已在垃圾箱，本次未创建工作。')return copy('scheduledAutomation.employeeOrTeamsInTrash','员工或其所属团队当时在垃圾箱，本次未创建工作。');
+   if(reason==='该员工已被移入垃圾箱，本次未创建工作。')return copy('scheduledAutomation.employeeInTrash','员工已在垃圾箱，本次未创建工作。');
+   if(reason==='该员工所属团队均在垃圾箱，本次未创建工作。')return copy('scheduledAutomation.employeeTeamsInTrash',reason);
+  }
+  return esc(reason);
  }
  const copy=(key,fallback)=>`<span data-app-i18n="${key}">${fallback}</span>`;
  const localError=(detailKey,message)=>Object.assign(new Error(message),{detailKey});
@@ -221,14 +234,14 @@
  }
  const vars=name=>`data-app-i18n-vars="${esc(JSON.stringify({name}))}"`;
  function row(item,s){
-  const id=Number(item.id),paused=!item.enabled,latest=item.runs?.[0],disabled=s.busy||!!pending(s);
+  const id=Number(item.id),paused=!item.enabled,latest=item.runs?.[0],disabled=s.loading||s.busy||s.error||s.unavailable||!!pending(s);
   const enabled=paused?copy('automationList.paused','已暂停'):copy('automationList.enabled','已启用');
-  const statusId='employee-schedule-status-'+id,description=`aria-describedby="${statusId}"`;
+  const statusId='employee-schedule-status-'+id,timeId='employee-schedule-time-'+id,description=`aria-describedby="${statusId}"`;
   const actionKey=paused?'scheduledAutomation.enableFor':'scheduledAutomation.pauseFor';
   return `<div class="employee-automation-row rt-list-row" data-schedule-id="${id}" onclick="RunTeamsEmployeeAutomation.records(${id})">
-   <span hidden id="${statusId}">${enabled}${latest?` · ${copy('scheduledAutomation.latestRun','最近运行')} ${copy(...runState(latest.status))}`:''}</span>
+   <span hidden id="${statusId}">${enabled}${latest?` · ${copy('scheduledAutomation.latestRun','最近运行')} ${copy(...runState(latest))}`:''}</span>
    <button type="button" class="employee-automation-icon-action employee-automation-toggle" data-schedule-control="toggle" title="${paused?'启用自动化':'暂停自动化'}" data-app-i18n-title="${paused?'automationList.enable':'automationList.pause'}" aria-label="${esc((paused?'启用':'暂停')+item.name)}" data-app-i18n-aria-label="${actionKey}" ${vars(item.name)} ${description} onclick="event.stopPropagation();RunTeamsEmployeeAutomation.action(${id},'${paused?'resume':'pause'}')" ${disabled?'disabled':''}>${ICON(paused?'play':'pause')}</button>
-   <button type="button" class="employee-automation-open" data-schedule-control="history" aria-label="${esc(item.name)}的运行记录" data-app-i18n-aria-label="scheduledAutomation.historyFor" ${vars(item.name)} ${description}><span class="employee-automation-copy"><b title="${esc(item.name)}">${esc(item.name)}</b><small data-employee-schedule-time>${esc(automationListSchedule(item))}</small></span></button>
+   <button type="button" class="employee-automation-open" data-schedule-control="history" aria-label="${esc(item.name)}的运行记录" data-app-i18n-aria-label="scheduledAutomation.historyFor" ${vars(item.name)} aria-describedby="${statusId} ${timeId}"><span class="employee-automation-copy"><b title="${esc(item.name)}">${esc(item.name)}</b><small id="${timeId}" data-employee-schedule-time>${esc(automationListSchedule(item))}</small></span></button>
    <button type="button" class="employee-automation-icon-action" data-schedule-control="menu" aria-label="${esc(item.name)}的更多操作" data-app-i18n-aria-label="automationList.moreFor" ${vars(item.name)} aria-haspopup="menu" onclick="event.stopPropagation();RunTeamsEmployeeAutomation.menu(event,${id})" ${disabled?'disabled':''}>${ICON('more')}</button>
   </div>`;
  }
@@ -263,6 +276,7 @@
  function commandFailure(message,action){
   if(message==='润色失败，尚未创建。请重试或勾选原文。'||message==='润色结果无效。')return localError('scheduledAutomation.polishFailed','无法润色任务说明。请重试，或选择使用原文。');
   if(message==='自动化已变化，请重新读取。')return localError('scheduledAutomation.changed','这项自动化已有更新。请重新打开自动化后再试。');
+  if(message==='请重新打开运行记录，核对要处理的那一次运行。')return localError('scheduledAutomation.reviewRunAgain',message);
   if(message==='这项自动化还有未完成或需要核对的运行。')return localError('scheduledAutomation.unfinishedRun','请先在运行记录中处理上次运行。');
   return action==='save'?localError('automationEditor.saveFailed','无法保存自动化。请稍后再试。'):localError('scheduledAutomation.operationFailed','无法完成操作。请稍后再试。');
  }
@@ -277,7 +291,11 @@
   }
   s.busy=true;s.submitting=true;s.commandError='';paint();
   try{if(RunTeamsWorkState.pending)await RunTeamsWorkState.flush();const out=await api(endpoint(s),'POST',request);if(out.error){if(out.state!=='unknown')clearPending(s,request.operation_id);throw Error(out.error);}if(out.operation_id!==request.operation_id)throw Error('操作回执需要核对。');clearPending(s,request.operation_id);if(valid(s)){s.busy=false;await refresh();}return true;}
-  catch(e){if(valid(s)){s.commandError=e.message;if(!(form?.owner===s&&document.getElementById('employee_schedule_error')))notify(pending(s)?localError('scheduledAutomation.operationUnconfirmed','无法确认操作结果。请先核对上次操作。'):commandFailure(e.message,action));}return false;}
+  catch(e){
+   if(e.status===400&&e.code==='schedule_command_rejected')clearPending(s,request.operation_id);
+   if(valid(s)){s.commandError=e.message;if(!(form?.owner===s&&document.getElementById('employee_schedule_error')))notify(pending(s)?localError('scheduledAutomation.operationUnconfirmed','无法确认操作结果。请先核对上次操作。'):commandFailure(e.message,action));}
+   return false;
+  }
   finally{s.submitting=false;s.busy=false;if(valid(s))paint();}
  }
  async function recover(){
@@ -331,14 +349,17 @@
   if(current()!==owner||document.getElementById('modalHost')!==dialogBefore)return;
   const item=find(id);if(!item)return;
   const runs=item.runs||[];
+  const workflows=owner.pipeline?owner.owner.data?.workflows:[];
+  const completedWork=new Set((workflows||[]).filter(work=>work.state==='completed').map(work=>work.id));
   const notice=owner.error?`<p role="status">${runs.length?copy('scheduledAutomation.cachedHistory','无法载入最新记录。正在显示上次载入的记录。'):copy('scheduledAutomation.historyFailed','无法载入运行记录。关闭后可重新打开。')}</p>`:'';
   const list=runs.length?`<div class="employee-automation-records">${runs.map(r=>`<div>
-   <b>${copy(...runState(r.status))}</b>
+   <b>${copy(...runState(r))}</b>
    <span>${r.scheduled_for?.startsWith('manual:')?copy('scheduledAutomation.manual','手动运行'):automationRunTimeMarkup(r.scheduled_for)}</span>
-   ${r.reason?`<p>${esc(r.reason)}</p>`:''}
+   ${r.reason?`<p>${runReason(r)}</p>`:''}
+   ${r.status==='failed'&&completedWork.has(r.workflow_id)?`<p>${copy('scheduledAutomation.linkedTaskCompleted','关联任务现已完成。')}</p>`:''}
    ${r.workflow_id?`<button class="btn" onclick="closeModal();${owner.pipeline?`RunTeamsSourcePipelines.openWork(${Number(r.workflow_id)})`:`openCoreWorkflow(${Number(r.workflow_id)},{storageScope:'device'})`}">${copy('scheduledAutomation.openWork','查看工作记录')}</button>`:''}
-   ${r.chat_id&&!owner.pipeline?`<button class="btn" onclick="closeModal();openConversationSession(${Number(r.chat_id)},'general')">${copy('workRecordDetail.openConversation','打开对话')}</button>`:''}
-   ${r.status==='interrupted'?`<button class="btn" onclick="closeModal();RunTeamsEmployeeAutomation.resolve(${Number(item.id)})">${copy('scheduledAutomation.markIncomplete','标记为未完成')}</button>`:''}
+   ${r.chat_id&&!owner.pipeline?`<button class="btn" onclick="closeModal();openConversationSession(${Number(r.chat_id)},'general',{readCurrent:true})">${copy('workRecordDetail.openConversation','打开对话')}</button>`:''}
+   ${r.status==='interrupted'?`<button class="btn" onclick="closeModal();RunTeamsEmployeeAutomation.resolve(${Number(item.id)},${Number(r.id)})">${copy('scheduledAutomation.markIncomplete','标记为未完成')}</button>`:''}
   </div>`).join('')}</div>`:owner.error?'':`<p>${copy('automationEditor.historyEmpty','还没有运行记录')}</p>`;
   const dialog=openDialog({
    title:item.name+'的运行记录',titleKey:'scheduledAutomation.historyFor',titleVars:{name:item.name},
@@ -352,7 +373,11 @@
   closeModal();
   document.querySelector(`${drawerSelector} [data-schedule-id="${Number(id)}"] .employee-automation-open`)?.focus();
  }
- function resolve(id){const owner=current();if(!owner)return;confirmModal('将这次运行标记为未完成？','请先检查已有工作和外部操作的结果。标记后，后续计划可以继续运行。',()=>current()===owner&&action(id,'resolve'),false,{titleKey:'scheduledAutomation.markTitle',messageKey:'scheduledAutomation.markMessage',cancelKey:'scheduledAutomation.cancel',action:'标记为未完成',actionKey:'scheduledAutomation.markIncomplete',closeKey:'employeeConsent.close'});}
+ function resolve(id,runId){
+  const owner=current(),item=find(id);if(!item||!Number.isSafeInteger(runId)||runId<1)return;
+  confirmModal('将这次运行标记为未完成？','请先检查已有工作和外部操作的结果。标记后，后续计划可以继续运行。',
+   ()=>current()===owner&&command('resolve',item,{run_id:runId}),false,{titleKey:'scheduledAutomation.markTitle',messageKey:'scheduledAutomation.markMessage',cancelKey:'scheduledAutomation.cancel',action:'标记为未完成',actionKey:'scheduledAutomation.markIncomplete',closeKey:'employeeConsent.close'});
+ }
  function field(name){return document.getElementById('employee_schedule_'+name);}
  function formCurrent(f=form){return !!f&&form===f&&valid(f.owner)&&document.getElementById('modalHost')===f.element;}
  function edit(id=0){
@@ -367,7 +392,8 @@
   }
   const showTargets=!s.pipeline&&targets.length&&(selected>=0||!item||payload.schema!=='runteams.task-input/v2');
   const fixedSkill=!s.pipeline&&selected<0&&payload.skill_key?s.skills.find(skill=>skill.key===payload.skill_key):null;
-  const f={owner:s,item,targets,fixedSkill,scheduleSelected:!!item,scheduleExpanded:false,hasSchedule:!!item,enabled:item?item.enabled:true,saving:false,position:payload.start_column_key||s.startColumn,parameterDrafts:{[payload.start_column_key||s.startColumn]:payload.parameters||{}}};form=f;
+  const timezone=schedule.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const f={owner:s,item,targets,fixedSkill,timezone,scheduleSelected:!!item,scheduleExpanded:false,hasSchedule:!!item,enabled:item?item.enabled:true,saving:false,position:payload.start_column_key||s.startColumn,parameterDrafts:{[payload.start_column_key||s.startColumn]:payload.parameters||{}}};form=f;
   const title=item?'编辑自动化':'新建自动化',titleKey=item?'scheduledAutomation.editTitle':'scheduledAutomation.new';
   const promptKey=s.pipeline?'scheduledAutomation.pipelinePrompt':'scheduledAutomation.employeePrompt';
   const dialog=openDialog({
@@ -445,11 +471,22 @@
   f.detailsAnimation=animation;animation.onfinish=()=>{if(f.detailsAnimation===animation){f.detailsAnimation=null;finish();}};
  }
  function scheduleValue(){
-  const kind=scheduleKind(),days=[...document.querySelectorAll('#employee_schedule_days input:checked')].map(n=>Number(n.value)),minutes=Number(field('interval').value),time=field('time').value;
-  if(kind==='weekly'&&!days.length)throw localError('scheduledAutomation.chooseDay','请至少选择一天。');
-  if(kind!=='interval'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw localError('scheduledAutomation.invalidTime','请用 24 小时制输入时间，例如 09:00。');
-  if(!Number.isInteger(minutes)||minutes<1||minutes>43200)throw localError('scheduledAutomation.invalidInterval','请输入 1 到 43200 之间的整数分钟数。');
-  return {schedule_kind:kind,interval_sec:minutes*60,schedule:{time,weekdays:days,timezone:form?.item?.schedule?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone}};
+  const kind=scheduleKind(),item=form?.item,saved=item?.schedule;
+  const schedule={time:saved?.time||'09:00',weekdays:saved?.weekdays||[],timezone:form.timezone};
+  let intervalSec=item?.interval_sec||3600;
+  if(kind==='weekly'){
+   schedule.weekdays=[...document.querySelectorAll('#employee_schedule_days input:checked')].map(node=>Number(node.value));
+   if(!schedule.weekdays.length)throw localError('scheduledAutomation.chooseDay','请至少选择一天。');
+  }
+  if(kind==='interval'){
+   const minutes=Number(field('interval').value);
+   if(!Number.isInteger(minutes)||minutes<1||minutes>43200)throw localError('scheduledAutomation.invalidInterval','请输入 1 到 43200 之间的整数分钟数。');
+   intervalSec=minutes*60;
+  }else{
+   schedule.time=field('time').value;
+   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.time))throw localError('scheduledAutomation.invalidTime','请用 24 小时制输入时间，例如 09:00。');
+  }
+  return {schedule_kind:kind,interval_sec:intervalSec,schedule};
  }
  function editOptions(event){const f=form;if(!formCurrent(f)||f.saving||f.enabled)return;openMenu(event.currentTarget,[{label:'启用自动化',labelKey:'automationList.enable',icon:'play',fn:()=>{if(formCurrent(f)&&!f.saving){f.enabled=true;field('paused').hidden=true;}}}]);}
  function freezeForm(f,busy,progress){

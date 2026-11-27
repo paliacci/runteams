@@ -115,7 +115,7 @@ class _SourceReader:
 class LocalSources(_SourceReader):
     def __init__(self, root, check_scope=lambda: None, *, display_scope=None):
         self.display_scope = display_scope
-        super().__init__(Path(root), check_scope)
+        super().__init__(regular_files.storage_path(root), check_scope)
         self.check_scope()
         if any(p.is_symlink() for p in (self.root, *self.root.parents)):
             raise ValueError('本机源码目录无效。')
@@ -216,7 +216,7 @@ def current_store(expected_scope):
 
 
 def snapshot(source, destination, _scope, check):
-    source = Path(source) / 'creator-sources'
+    source = regular_files.storage_path(source) / 'creator-sources'
     if not source.exists() and not source.is_symlink():
         return
     store = LocalSources(source, check)
@@ -225,7 +225,7 @@ def snapshot(source, destination, _scope, check):
     for key in sorted(p.name for p in source.iterdir() if HASH.fullmatch(p.name)):
         metadata = store.describe(key)
         raw = store.archive(key, metadata=metadata)
-        target = Path(destination) / 'creator-sources' / key
+        target = regular_files.storage_path(destination) / 'creator-sources' / key
         target.mkdir(mode=0o700, parents=True)
         for name, body in [('draft.json', canonical(metadata)), ('source.zip', raw)]:
             with (target / name).open('xb') as stream:

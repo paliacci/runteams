@@ -1,8 +1,8 @@
 /* Real shared renderers with independent host adapters and deterministic IO. */
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
-function context(){
- const c={console,URL,URLSearchParams,Set,Map,Promise,Date,Object,location:new URL('http://fixture/'),
+function context(platform){
+ const c={console,URL,URLSearchParams,Set,Map,Promise,Date,Object,navigator:{platform},location:new URL('http://fixture/'),
   document:{querySelector:()=>null,querySelectorAll:()=>[],getElementById:()=>null},addEventListener(){},matchMedia:()=>({addEventListener(){}}),
   S:{localLibrary:{library_id:'library',generation:1},account:{theme:'light'},settingsTab:'general',settingsPreferencesState:'ready',settingsPreferences:{}},
   ICON:()=>'',esc:String,workspaceAccountCacheToken(){return c.RunTeamsHost.session.cacheToken(c.S);}};
@@ -12,7 +12,32 @@ function context(){
  return c;
 }
 (async()=>{
- const local=context();
+ const local=context('Win32');
+ assert.deepEqual({...local.RunTeamsShell.commandShortcut('N')},{label:'Ctrl+N',aria:'Control+N'});
+ const tabActions=[];
+ const tabButtons=['documents','plan','task'].map(key=>({
+  focus(){tabActions.push(['focus',key]);},
+  click(){tabActions.push(['click',key]);}
+ }));
+ const tabList={querySelectorAll:()=>tabButtons};
+ function pressTabKey(key,target,modifiers={}){
+  local.RunTeamsShell.moveWindowTab({key,target,currentTarget:tabList,
+   preventDefault(){tabActions.push('handled');},...modifiers});
+ }
+ for(const [key,origin,destination] of [['ArrowRight',2,0],['ArrowLeft',0,2],['Home',1,0],['End',1,2]]){
+  pressTabKey(key,tabButtons[origin]);
+  const expected=['documents','plan','task'][destination];
+  assert.deepEqual(tabActions.splice(0),['handled',['focus',expected],['click',expected]]);
+ }
+ pressTabKey('ArrowLeft',tabButtons[1],{altKey:true});
+ pressTabKey('Home',{}); // A descendant close button has its own keyboard behavior.
+ assert.deepEqual(tabActions,[]);
+ assert.deepEqual({...context('MacIntel').RunTeamsShell.commandShortcut('N')},{label:'⌘N',aria:'Meta+N'});
+ assert.equal(local.accountExtensionCommand('codex','mcp add --help'),"& 'codex' mcp add --help");
+ assert.equal(local.accountExtensionCommand("/opt/O'Brien/claude",'plugin install',"a'b"),"'/opt/O'\"'\"'Brien/claude' plugin install -- 'a'\"'\"'b'");
+ local.navigator={platform:'MacIntel'};
+ assert.equal(local.accountExtensionCommand("C:\\QA Tools\\O'Brien.exe",'plugin remove','组‘’‚‛'),"& 'C:\\QA Tools\\O''Brien.exe' plugin remove -- '组'‘'’'‚'‛'");
+ assert.equal(local.accountExtensionCommand('codex','plugin --help'),"'codex' plugin --help");
  const initial=local.RunTeamsHost.session.headers(local.S);
  local.S.localLibrary.generation=2;
  assert.equal(initial['X-RunTeams-Library-Generation'],1);
