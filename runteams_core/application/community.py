@@ -52,10 +52,13 @@ def main(argv=None):
     directory = storage_path(args.data_dir.expanduser())
     os.environ['RUNTEAMS_DATA'] = str(directory.resolve())
     port = args.port if args.port is not None else (0 if args.owner_stdin else 8792)
+    application = None
     try:
         application = LocalApplication(directory)
         server = LocalServer(application, port)
     except (OSError, ValueError) as error:
+        if application is not None:
+            application.close()
         parser.exit(2, '无法打开本机资料库或监听端口：' + str(error) + '\n')
 
     def stop(signum, frame):

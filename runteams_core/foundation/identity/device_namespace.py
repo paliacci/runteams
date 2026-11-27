@@ -118,9 +118,12 @@ def restore_binding(base,scope,manifest):
         raise ValueError('当前设备已有本机数据，请先另行备份，不能覆盖。')
     if destination.exists() and (entries := list(destination.iterdir())):
         from runteams_core.foundation.identity.library_identity import MARKER
+        from runteams_core.storage.backups.backup_files import file_digest
         from runteams_core.storage.local_library import _read as read_library_id
+        marker = destination / MARKER
         reserved_id = str(uuid.uuid5(uuid.NAMESPACE_URL, 'runteams.account-library/' + manifest['storage_namespace']))
-        if (current != expected or entries != [destination / MARKER]
-                or read_library_id(entries[0]) != reserved_id):
+        if (current != expected or entries != [marker] or marker.is_symlink() or not marker.is_file()
+                or (file_digest(marker) != manifest.get('files', {}).get(MARKER)
+                    and read_library_id(marker) != reserved_id)):
             raise ValueError('当前设备已有本机数据，请先另行备份，不能覆盖。')
     return _claim(base,scope,manifest['storage_namespace'],manifest['storage_service_url'])
