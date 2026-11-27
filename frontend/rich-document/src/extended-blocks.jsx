@@ -7,6 +7,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import {editorContext,blockLabel,locateBlock} from './editor-context.js';
 import {readAsset,downloadAsset} from './asset-store.js';
+import {AudioAttachment,isMp3} from './audio-attachment.jsx';
 import './editor-tools.css';
 
 function ReferenceView({props,editor}){
@@ -30,10 +31,24 @@ function MathBlock({block,editor}){
 export const math=createReactBlockSpec({type:'math',propSchema:{formula:{default:''}},content:'none'},{render:MathBlock})();
 function AssetBlock({block,editor}){
  const copy=useCopy(),errorCopy=useEditorError();
- const {assetId,name}=block.props,[url,setURL]=useState(''),[error,setError]=useState('');const context=editorContext(editor),editing=context?.editing;
- useEffect(()=>{let active=true,local='';setURL('');setError('');if(assetId)readAsset(assetId).then(asset=>{if(active){local=URL.createObjectURL(asset.blob);setURL(local);}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;if(local)URL.revokeObjectURL(local);};},[assetId]);
+ const {assetId,name,mime}=block.props;
+ const [loaded,setLoaded]=useState(null),[error,setError]=useState('');
+ const context=editorContext(editor),editing=context?.editing;
+ useEffect(()=>{
+   let active=true,url='';
+   setLoaded(null);setError('');
+   if(assetId)readAsset(assetId).then(asset=>{
+     if(!active)return;
+     url=URL.createObjectURL(asset.blob);
+     setLoaded({id:assetId,url,type:asset.type,name:asset.name});
+   }).catch(e=>{if(active)setError(e.message);});
+   return ()=>{active=false;if(url)URL.revokeObjectURL(url);};
+ },[assetId]);
+ const url=loaded?.id===assetId&&loaded.url;
+ const mp3=block.type==='file'&&(isMp3(loaded?.type,loaded?.name)||isMp3(mime,name));
+ const download=()=>downloadAsset(assetId).catch(e=>context?.report(e.message));
  const choose=e=>context.openTool(block.type==='image'?'image':'file',block.id,{edit:true,rect:e.currentTarget.getBoundingClientRect()});
- return <figure className={`rt-asset rt-asset-${block.type}`} contentEditable={false}>{assetId?<>{error?<p role="alert">{errorCopy(error)}</p>:url?block.type==='image'?<img src={url} alt={name}/>:block.type==='video'?<video src={url} controls preload="metadata" aria-label={name}/>:<button className="rt-attachment" onClick={()=>downloadAsset(assetId).catch(e=>context?.report(e.message))}><Paperclip size={18}/><span>{name}</span><Download size={15}/></button>:<span className="muted">{copy("正在读取附件…","Loading attachment…")}</span>}{block.type!=='file'&&name&&<figcaption>{name}</figcaption>}{editing&&<button className="rt-block-edit" aria-label={copy("更换附件","Replace Attachment")} title={copy("更换附件","Replace Attachment")} onClick={choose}><Pencil size={14}/></button>}</>:editing?<button onClick={choose}>{block.type==='image'?<ImageIcon size={17}/>:<Paperclip size={17}/>}{block.type==='image'?copy('选择图片','Choose an Image'):copy('选择文件','Choose a File')}</button>:<span className="muted">{copy("附件为空","No attachment")}</span>}</figure>;
+ return <figure className={`rt-asset rt-asset-${block.type}`} contentEditable={false}>{assetId?<>{error?<p role="alert">{errorCopy(error)}</p>:url?block.type==='image'?<img src={url} alt={name}/>:block.type==='video'?<video src={url} controls preload="metadata" aria-label={name}/>:mp3?<AudioAttachment key={url} name={name||loaded.name} url={url} download={download}/>:<button className="rt-attachment" onClick={download}><Paperclip size={18}/><span>{name}</span><Download size={15}/></button>:<span className="muted">{copy("正在读取附件…","Loading attachment…")}</span>}{block.type!=='file'&&name&&<figcaption>{name}</figcaption>}{editing&&<button className="rt-block-edit" aria-label={copy("更换附件","Replace Attachment")} title={copy("更换附件","Replace Attachment")} onClick={choose}><Pencil size={14}/></button>}</>:editing?<button onClick={choose}>{block.type==='image'?<ImageIcon size={17}/>:<Paperclip size={17}/>}{block.type==='image'?copy('选择图片','Choose an Image'):copy('选择文件','Choose a File')}</button>:<span className="muted">{copy("附件为空","No attachment")}</span>}</figure>;
 }
 const assetSpec=type=>createReactBlockSpec({type,propSchema:{assetId:{default:''},name:{default:''},mime:{default:''}},content:'none'},{render:AssetBlock})();
 export const image=assetSpec('image'),file=assetSpec('file'),video=assetSpec('video');

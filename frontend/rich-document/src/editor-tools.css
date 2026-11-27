@@ -12,3 +12,29 @@
 .bn-block:has(>.node-column)>.bn-trailing-block,.bn-block:has(>.node-columns)>.bn-trailing-block{display:none}
 
 .rt-reference-choice{display:flex;flex-direction:column;gap:2px;text-align:left;min-width:0}.rt-tool-results>button{align-items:flex-start;gap:8px}.rt-tool-results>button>svg{flex:none;margin-top:3px}
+
+.rt-audio {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.rt-audio-play, .rt-audio-download {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.rt-audio-play {border-radius: 50%; color: var(--text-primary); background: var(--surface-subtle)}
+.rt-audio-play:hover {background: var(--surface-hover)}
+.rt-audio-content {flex: 1; min-width: 0}
+.rt-audio-title {overflow-wrap: anywhere; font-weight: 500; color: var(--text-primary); line-height: 1.4}
+.rt-audio-timeline {display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px}
+.rt-audio-timeline input[type=range] {flex: 1 1 64px; min-width: 36px; width: 100%; height: 22px; margin: 0; padding: 0; accent-color: var(--text-secondary); cursor: pointer}
+.rt-audio-time, .rt-audio-status {font-size: 12px; color: var(--text-secondary)}
+.rt-audio-time {white-space: nowrap; font-variant-numeric: tabular-nums}
+.rt-audio button:focus-visible, .rt-audio input:focus-visible {outline: 2px solid var(--control-focus); outline-offset: 2px}
+.rt-asset:has(.rt-audio) > .rt-block-edit {top: -8px; right: -7px}
