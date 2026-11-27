@@ -1090,6 +1090,7 @@
     "frontend/rich-document/package.json",
     "frontend/rich-document/publish.mjs",
     "frontend/rich-document/reply-check.mjs",
+    "frontend/rich-document/src/audio-attachment.jsx",
     "frontend/rich-document/src/asset-store.js",
     "frontend/rich-document/src/autosave.js",
     "frontend/rich-document/src/compact-menus.css",
