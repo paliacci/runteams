@@ -135,6 +135,10 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
     if (action == 'work-activity' and set(data) == {'reference', 'workflow_id', 'run_id'}
             and all(type(data[key]) is int and 0 < data[key] < 2**53 for key in ('workflow_id', 'run_id'))):
         return pipelines.work_activity(core, data['reference'], data['workflow_id'], data['run_id']), 200
+    if (action == 'revise-delivery-text' and set(data) == {'reference', 'workflow_id', 'base_revision', 'text'}
+            and type(data['workflow_id']) is int):
+        from runteams_core.pipelines.pipeline_task_report import revise_text
+        return revise_text(core, data['reference'], data['workflow_id'], data['base_revision'], data['text']), 200
     if action == 'task-report' and set(data) == {'reference', 'workflow_id'} and type(data['workflow_id']) is int:
         from runteams_core.pipelines.pipeline_task_report import open_report
         report = open_report(core, data['reference'], data['workflow_id'])

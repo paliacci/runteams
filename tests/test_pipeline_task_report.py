@@ -84,7 +84,7 @@ class PipelineTaskReportTests(unittest.TestCase):
                 stage = core.create_agent_document('阶段汇报', '验收稿')
                 attachment = {'name': 'cover.png', 'type': 'image/png', 'data': png}
                 png_id = rich_document_assets.upload(core, stage['id'], attachment)['id']
-                doc = rich_documents.from_markdown('验收稿。 [退修单](runteams://document/123)')
+                doc = rich_documents.from_markdown('验收稿。 [退修单](runteams://document/123)\n\n## 岗位交接记录\n逐帧复核')
                 doc['blocks'].append({'id': 'image', 'type': 'image', 'props': {'assetId': png_id}, 'children': []})
                 accepted = rich_documents.write(core, name=stage['name'], document=doc,
                     document_id=stage['id'], base_revision=stage['revision'], author='agent')
@@ -136,6 +136,24 @@ class PipelineTaskReportTests(unittest.TestCase):
                 self.assertIn('验收稿', data.decode())
                 self.assertEqual(list(json.loads(data)['assets'].values()), [attachment])
                 self.assertEqual(merged, pipeline_task_report.open_report(core, reference, workflow))
+
+                self.assertNotIn('逐帧复核', data.decode())
+                edited = pipeline_task_report.revise_text(core, reference, workflow, merged['revision'], '可用头图')
+                self.assertEqual(edited['document_id'], merged['document_id'])
+                self.assertEqual(edited, pipeline_task_report.open_report(core, reference, workflow))
+                self.assertEqual(edited, pipeline_task_report.revise_text(core, reference, workflow, merged['revision'], '可用头图'))
+                with self.assertRaises(ContractError):
+                    pipeline_task_report.revise_text(core, reference, workflow, merged['revision'], '过时的修改')
+                data, _, _ = export_document(core, core.document_detail(edited['document_id']))
+                self.assertIn('可用头图', data.decode())
+                self.assertNotIn('验收稿', data.decode())
+                self.assertEqual(list(json.loads(data)['assets'].values()), [attachment])
+                self.assertIn('逐帧复核', core.document_detail(accepted['id'])['content'])
+
+    def test_literal_handoff_heading_in_example_is_preserved(self):
+        from runteams_core.pipelines.pipeline_task_delivery import delivery_markdown
+        text = '交付示例\n\n```md\n## 岗位交接记录\n```\n\n> ## 岗位交接记录'
+        self.assertEqual(delivery_markdown(text + '\n\n## Internal handoff notes\nprivate'), text)
 
     def test_repeat_open_revision_and_cleanup(self):
         self.check_report_language(False)

@@ -8,6 +8,7 @@ from runteams_core.pipelines import pipeline_references
 
 
 FINAL_DELIVERY_EVENT = 'workflow.delivery_pinned'
+DELIVERY_TEXT_EVENT = 'workflow.delivery_text_revised'
 
 STATES = {
     'ready': '等待开始', 'running': '正在工作', 'waiting_retry': '等待重试',
@@ -115,8 +116,18 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
         policy = (pipeline_task_delivery.policy_for(frozen) if use_current_layout else
                   frozen['pipeline_work']['asset']['pipeline'].get('delivery'))
     # A returned stage can shorten the accepted lineage. Its old material then leaves this document.
+    rewrite = None
+    if row['state'] == 'completed' and accepted:
+        event = connection.execute(
+            'SELECT data_json FROM events WHERE stream=? AND type=? ORDER BY id DESC LIMIT 1',
+            ('workflow_run:' + str(identifier), DELIVERY_TEXT_EVENT)).fetchone()
+        if event:
+            saved = json.loads(event[0])
+            if saved['lineage'] == digest(accepted):
+                rewrite = saved['text']
     if accepted is not None:
-        marker['delivery_lineage'] = digest({'layout': 2, 'accepted': accepted, 'policy': policy,
+        marker['delivery_lineage'] = digest({'layout': 2, **({'edited_text': rewrite} if rewrite else {}),
+            'accepted': accepted, 'policy': policy,
             'state': row['state'], 'position': row['cursor_key'], 'followup': (update or {}).get('revision')})
     if current and 'delivery_lineage' in marker:
         meta = connection.execute('SELECT meta_json FROM artifacts WHERE id=?', (current['id'],)).fetchone()
@@ -125,14 +136,24 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
     if policy:
         try:
             document, attachments = pipeline_task_delivery.compose(core, connection, identifier, frozen, policy)
-            add_followup(document, update, frozen)
         except pipeline_task_delivery.MissingDeliverySection:
             if frozen['pipeline_work']['asset']['pipeline'].get('delivery'):
                 raise
             policy = None
     if not policy:
-        document = add_followup(_body(row, frozen), update, frozen)
+        document = _body(row, frozen)
         document, attachments = pipeline_task_delivery.compose_current(core, connection, identifier, frozen, document)
+    if rewrite is not None:
+        # The user replaces the narrative; attachment identities still come from accepted work.
+        def media(blocks):
+            for block in blocks:
+                if block['type'] in {'file', 'image', 'video'}:
+                    yield {**block, 'children': []}
+                yield from media(block.get('children', []))
+        document = {'schema': rich_documents.SCHEMA, 'sources': {}, 'blocks': [
+            {'id': 'delivery-text', 'type': 'markdown', 'props': {'text': rewrite}, 'children': []},
+            *media(document['blocks'])]}
+    add_followup(document, update, frozen)
     return rich_documents.write(core, name=title[:200], document=document, attachments=attachments,
         document_id=root_id, document_key=f"pipeline-task-report-{row['task_id']}",
         base_revision=current['revision'] if current else 0, author='system', task_report=marker, connection=connection)
@@ -144,16 +165,48 @@ def open_report(core, reference, identifier):
         return {'document_id': report['document_root_id'], 'revision': report['revision']}
 
 
+def revise_text(core, reference, identifier, base_revision, text):
+    """Record an intentional task-level edit without modifying accepted employee reports."""
+    if type(base_revision) is not int or base_revision < 1 or not isinstance(text, str) or not 1 <= len(text.strip()) <= 20000:
+        raise ContractError('请提供当前交付文档版本和有效的成果正文。')
+    text = text.strip()
+    with core.repository.definition_lock(), core.repository.connect() as connection:
+        row = _workflow(connection, identifier)
+        frozen = json.loads(row['snapshot_json']) if row else {}
+        if (frozen.get('pipeline_work') or {}).get('reference') != pipeline_references.checked_reference(reference):
+            raise PermissionError('交付文档不属于这个团队。')
+        if row['state'] != 'completed' or row['trashed_at'] or not frozen.get('pipeline_lineage'):
+            raise ContractError('只能修订已完成并已验收的任务交付正文。')
+        report = sync(core, connection, identifier, reference=reference)
+        root = report['document_root_id']
+        change = {'lineage': digest(frozen['pipeline_lineage']), 'text': text, 'base_revision': base_revision}
+        stream = 'workflow_run:' + str(identifier)
+        latest = connection.execute('SELECT data_json FROM events WHERE stream=? AND type=? ORDER BY id DESC LIMIT 1',
+                                    (stream, DELIVERY_TEXT_EVENT)).fetchone()
+        if latest and json.loads(latest[0]) == change:
+            return {'document_id': root, 'revision': report['revision']}
+        if base_revision != report['revision']:
+            raise ContractError('交付文档已更新，请重新读取后再保存。')
+        core.repository.event(stream, DELIVERY_TEXT_EVENT, change, connection=connection)
+        report = sync(core, connection, identifier, reference=reference)
+        _pin(core, connection, identifier, report)
+        return {'document_id': root, 'revision': report['revision']}
+
+
+def _pin(core, connection, identifier, report):
+    row = connection.execute('SELECT meta_json FROM artifacts WHERE id=?', (report['id'],)).fetchone()
+    meta = json.loads(row[0])
+    pin = {'id': report['document_root_id'], 'artifact_id': report['id'], 'revision': report['revision'],
+           'name': report['name'], 'sha256': meta['sha256']}
+    core.repository.event('workflow_run:' + str(identifier), FINAL_DELIVERY_EVENT, pin, connection=connection)
+
+
 def save_completion(core, connection, identifier):
     # A missing delivery file must not discard a successfully accepted result.
     connection.execute('SAVEPOINT final_task_report')
     try:
         report = sync(core, connection, identifier, use_current_layout=False)
-        row = connection.execute('SELECT meta_json FROM artifacts WHERE id=?', (report['id'],)).fetchone()
-        meta = json.loads(row['meta_json'])
-        pin = {'id': report['document_root_id'], 'artifact_id': report['id'], 'revision': report['revision'],
-               'name': report['name'], 'sha256': meta['sha256']}
-        core.repository.event('workflow_run:' + str(identifier), FINAL_DELIVERY_EVENT, pin, connection=connection)
+        _pin(core, connection, identifier, report)
     except (ContractError, OSError):
         connection.execute('ROLLBACK TO final_task_report')
         core.repository.event('workflow_run:' + str(identifier), 'workflow.report_unavailable',

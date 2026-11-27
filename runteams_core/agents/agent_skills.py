@@ -71,7 +71,7 @@ def instructions(names=CHAT_SKILLS, *, required=None, root=None):
         raise ValueError('本轮必需的技能未提供')
     handoff = ('\n\n# 工作成果交接\n在已绑定员工工作且本轮提供汇报工具时，用户要清单、报告、方案或交给别人执行的结果时，用当前工作的 '
                'runteams_work_report 保存可独立使用的成果正文，现有 Markdown 文件可从工作目录 output/ 登记。'
-               '写清范围、实际依据、待办、验收和未决事项；已保存的成果沿原入口引用。按工具成功回执提供文档链接，'
+               '任务卡直接交付本岗成果、可用文件及影响使用的状态。岗位必须保存的过程证据放在结构化交接或同一 Markdown 正文末尾的「## 岗位交接记录」（英文 ## Internal handoff notes）。已保存的成果沿原入口引用。按工具成功回执提供文档链接，'
                '保存失败时修正可恢复的问题，说明剩余缺项。流水线沿当前岗位的结果合同提交，用户从原任务文档接手。'
                '短答、讨论、用户要求的特定格式或不保存按原约定处理。'
                if 'runteams-work-report' in names else '')

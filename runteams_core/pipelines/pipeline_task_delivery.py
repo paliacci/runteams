@@ -72,7 +72,25 @@ def _verified_document(core, connection, identifier, run_id, ref):
     content = core._read_document_body(file)
     if hashlib.sha256(content.encode()).hexdigest() != ref['sha256']:
         raise ContractError('成果文件内容与当次验收的版本不一致。')
-    return json.loads(content)
+    document = json.loads(content)
+    for block in document['blocks']:
+        if block['type'] == 'markdown':
+            block['props']['text'] = delivery_markdown(block['props']['text'])
+    return document
+
+
+def delivery_markdown(text):
+    """Only an explicit top-level handoff appendix is private to the stage report."""
+    headings = {'岗位交接记录', 'Internal handoff notes'}
+    if not any(heading in text for heading in headings):
+        return text
+    from markdown_it import MarkdownIt
+    tokens = MarkdownIt().parse(text)
+    for index, token in enumerate(tokens):
+        if (token.type == 'heading_open' and token.tag == 'h2' and token.level == 0
+                and tokens[index + 1].content in headings):
+            return ''.join(text.splitlines(keepends=True)[:token.map[0]]).rstrip()
+    return text
 
 
 def _blocks(core, document, root, section, key, attachments, sources):
