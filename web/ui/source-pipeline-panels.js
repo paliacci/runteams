@@ -284,14 +284,15 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
   const standardBody=p.settingsEdit?.field==='standard'?settingsEditForm(p,'standard'):standard?renderMarkdown(standard):'<span data-app-i18n="pipelineSettings.empty">尚未填写团队规范。</span>';
   const editable=creator&&asset&&!locked&&!p.conflict&&!p.settingsEdit;
   const description=asset?asset.description||'':s.data.description||'';
+  const descriptionText=description?`<span>${esc(description)}</span>`:'<span data-app-i18n="pipelineSettings.descriptionEmpty">尚未填写说明。</span>';
   const descriptionControl=p.settingsEdit?.field==='description'?settingsEditForm(p,'description'):editable?
-   `<button type="button" id="source_pipeline_edit_description" class="overview-edit-description" aria-label="编辑说明" data-app-i18n-aria-label="pipelineSettings.editDescription" onclick="RunTeamsSourcePipelinePanels.startSettingsEdit('description')">${description?esc(description):'<span data-app-i18n="pipelineSettings.descriptionEmpty">尚未填写说明。</span>'}</button>`:'';
+   `<button type="button" id="source_pipeline_edit_description" class="overview-edit-description" aria-label="编辑说明" data-app-i18n-aria-label="pipelineSettings.editDescription" onclick="RunTeamsSourcePipelinePanels.startSettingsEdit('description')">${descriptionText}</button>`:'';
   const standardContent=`<div class="overview-standard markdown-compact" ${editable?'id="source_pipeline_edit_standard" role="button" tabindex="0" aria-label="编辑团队规范" data-app-i18n-aria-label="assetOverview.editStandard" onclick="RunTeamsSourcePipelinePanels.editStandard(event)" onkeydown="RunTeamsSourcePipelinePanels.editStandard(event)"':''}>${standardBody}</div>`;
-  const hasStandard=!!(standard||creator&&asset);
+  const hasStandard=!!standard||creator;
   const standardId='overview-team-standard';
   const collapsed=hasStandard&&(sel.standardSections??=new Set([standardId])).has(standardId);
   const standardToggle=hasStandard?`<button type="button" class="overview-standard-toggle" aria-label="团队规范" title="团队规范" data-app-i18n-aria-label="pipelineSettings.standards" data-app-i18n-title="pipelineSettings.standards" aria-expanded="${!collapsed}" aria-controls="${standardId}" data-settings-section-key="${standardId}" onclick="RunTeamsSourcePipelinePanels.toggleStandard(this)" ${p.settingsEdit?'disabled':''}>${ICON('chev')}</button>`:'';
-  const descriptionRow=descriptionControl||(hasStandard?(description?`<span>${esc(description)}</span>`:'<span data-app-i18n="pipelineSettings.descriptionEmpty">尚未填写说明。</span>'):'');
+  const descriptionRow=descriptionControl||(hasStandard?descriptionText:'');
   const descriptionDetails=hasStandard?`<div id="${standardId}" class="settings-section-body overview-standard-body"${collapsed?' hidden':''}>${standardContent}</div>`:'';
   const version=creator?p.data?.version:s.data.installed_version||p.data?.version;
   const publication=window.RunTeamsPipelineMarket?.headerAction?.(s);

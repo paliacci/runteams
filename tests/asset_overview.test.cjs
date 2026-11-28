@@ -475,3 +475,29 @@ test('saved employee activity matches the live employee, chat and account only',
   assert.equal(overview.prefetchEmployeeActivity({id:'employee'},7),undefined);
   assert.equal(requests,1);
 });
+
+test('pipeline overview keeps the description visible before its editor is ready', () => {
+  const source = fs.readFileSync('web/ui/source-pipeline-panels.js', 'utf8');
+  for (const description of ['', 'Team handoff']) {
+    const data = {ui: {mode: 'creator'}, pipeline: {name: 'Team'}, description};
+    const panel = {};
+    const ctx = vm.createContext({
+      current: () => ({data}), state: () => panel, S: {sel: {id: 'settings'}},
+      RunTeamsAssetOverview: {shell: args => args.descriptionControl},
+      RunTeamsSkeletons: {region: () => ''}, RunTeamsEnvironment: {pipelineRows: () => []},
+      RunTeamsHost: {}, RunTeamsWorkRecords: {taskResults: () => ({results: []})},
+      host: () => ({pipelineIcon: () => ''}), window: {}, settingsActions: () => '',
+      settingsContent: () => '', esc: String, ICON: () => '',
+    });
+    vm.runInContext(source.slice(source.indexOf('function drawer()'), source.indexOf('const settingsBusyCopy')), ctx);
+    const loading = ctx.drawer();
+    panel.data = {asset: {pipeline: data.pipeline, description}};
+    const ready = ctx.drawer();
+    for (const markup of [loading, ready]) {
+      assert.ok(markup.includes(description || '尚未填写说明。'));
+      assert.match(markup, /overview-standard-toggle/);
+    }
+    assert.doesNotMatch(loading, /source_pipeline_edit_description/);
+    assert.match(ready, /source_pipeline_edit_description/);
+  }
+});
