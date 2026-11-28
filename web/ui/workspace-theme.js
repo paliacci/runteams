@@ -203,6 +203,16 @@
 
   global.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintRegionalContrast);
 
+  function finishThemeColors(shell) {
+    // Commit the new window's colors in one paint. Keep layout and interaction motion running.
+    for (const animation of shell.getAnimations({subtree: true})) {
+      const property = animation.transitionProperty;
+      if (property?.endsWith('color') || property === 'box-shadow' || property === 'fill' || property === 'stroke') {
+        animation.finish();
+      }
+    }
+  }
+
   function paintPalette(shell, palette) {
     shell.toggleAttribute('data-workspace-palette', !!palette);
     paletteProperties.forEach((property, index) => {
@@ -293,8 +303,10 @@
       }
       shell.dataset.workspaceTheme = 'asset';
       syncContrastRegions(shell.hasAttribute('data-workspace-palette') ? shell : null);
+      if (!alreadyApplied || !sameColor) finishThemeColors(shell);
       return;
     }
+    const previousTheme = shell.dataset.workspaceTheme;
     syncContrastRegions(null);
     shell.style.removeProperty('--workspace-theme-photo');
     if (shell.hasAttribute('data-workspace-palette')) paintPalette(shell, null);
@@ -303,6 +315,7 @@
     } else {
       delete shell.dataset.workspaceTheme;
     }
+    if (previousTheme !== shell.dataset.workspaceTheme) finishThemeColors(shell);
   }
 
   global.RunTeamsWorkspaceTheme = Object.freeze({sync, themeOverlay, preparePhoto});
