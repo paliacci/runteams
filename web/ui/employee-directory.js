@@ -455,14 +455,18 @@
  async function openPage(id,isCurrent){
   const find=()=>current().find(row=>row.page_id===id);
   const savedHome=!find()?savedHomeSession('/employees/'+id,isCurrent):undefined;
-  if(!find())await refresh({localFirst:true,employeeHome:true});
+  let directory;
+  if(!find())directory=await refresh({localFirst:true,employeeHome:true});
   if(isCurrent()&&!find()&&!S.localLibrary){
-   if(cloudPending?.scope===token())await cloudPending.promise;
-   else await refresh();
+   directory=await (cloudPending?.scope===token()?cloudPending.promise:refresh());
   }
   if(!isCurrent())return;
   const entry=find();
-  if(!entry)throw Error('这名员工不在当前工作区中。');
+  if(!entry){
+   const readError=localError||cloudError||Object.values(directory?.errors||{}).find(item=>item?.error)?.error;
+   if(readError||!directory||scope!==token())throw Error(readError||'员工目录尚未载入。');
+   throw Object.assign(Error('这名员工不在当前工作区中。'),{code:'employee_page_missing'});
+  }
   await activate(entry.key,{fromPage:true,savedHome});
  }
  const open=(key,options)=>activate(key,options);

@@ -575,6 +575,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "employeeSettings.identityChanged": "源码已更新。请重新打开员工设置后再修改。",
   "employeeSettings.identityUnavailable": "这名员工的源码不可用。",
   "employeeSettings.identityPrevious": "请在原项目中核对上次保存的结果。",
+  "employeeSettings.missingPage": "这名员工不在当前工作区中。",
   "employeeSettings.missingEmployee": "找不到这名员工。",
   "employeeSettings.nameField": "员工名称",
   "employeeSettings.nameFailed": "无法保存员工名称。请重试。",

@@ -545,6 +545,7 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "employeeSettings.identityChanged": "The source files changed. Reopen employee settings before editing.",
   "employeeSettings.identityUnavailable": "The source files for this employee are unavailable.",
   "employeeSettings.identityPrevious": "Check the previous save in the original project.",
+  "employeeSettings.missingPage": "This employee is no longer in this workspace.",
   "employeeSettings.missingEmployee": "Couldn’t find this employee.",
   "employeeSettings.nameField": "Employee Name",
   "employeeSettings.nameFailed": "Couldn’t save the employee name. Try again.",

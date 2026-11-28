@@ -228,6 +228,7 @@
   }
   if(!items?.some(row=>row.page_id===pageId)&&!version?.catalog)items=await readCatalog();
   const entry=items?.find(row=>row.page_id===pageId);
+  if(!entry&&catalogState().failed)throw Error('智能体团队目录未能完整载入。');
   if(!entry)return {};
   const data=referenceKey(version?.workspace?.reference)===referenceKey(entry.reference)?version.workspace:await request('workspace',{reference:entry.reference});
   return {entry,data};
@@ -491,6 +492,7 @@
  function board(){
   const s=current();if(!s)return '';
   if(s.loading)return RunTeamsSkeletons.pipelineBoard();
+  if(!s.data&&s.errorKey==='pipelineBoard.missingPipeline')return `<main class="home-workspace">${RunTeamsEmptyStates.markup('globalSearch',{title:s.error,titleKey:s.errorKey})}</main>`;
   if(!s.data)return `<main class="home-workspace">${RunTeamsLoadFailure.markup({variant:'local',title:s.errorKey?s.error:"无法读取智能体团队",titleKey:s.errorKey||'pipelineBoard.readFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:s.error,retry:'applyAppRoute()'})}</main>`;
   captureComposer(s);
   const columns=RunTeamsSourcePipelinePanels.columns(s);
