@@ -45,3 +45,33 @@ def skills(member, employees):
     if 'dependency' in member:
         return checked(member['dependency'])['skills']
     return [Path(path).name for path in employees[relative(member['source'])]['skill_dirs']]
+
+
+def upstream_issues(graph, work_for):
+    """Evaluate only employee positions without a handoff from another position."""
+    positions = graph['positions']
+    keys = {p['key'] for p in positions}
+    connected = {e['to'] for e in graph.get('edges', [])
+                 if e['from'] in keys and e['from'] != e['to']}
+    issues = {}
+    for position in positions:
+        key = position['key']
+        if position['kind'] != 'employee' or key in connected:
+            continue
+        work = work_for(position)
+        required = set(work.get('input_schema', {}).get('required', []))
+        consumes_handoff = any(
+            field.get('source') == 'employee' and field.get('display', 'handoff') == 'handoff'
+            and key in field.get('visible_to', []) and key not in field.get('writers', [])
+            and (field.get('required') or field['key'] in required)
+            for field in graph.get('parameters', []))
+        if work.get('requires_upstream') or consumes_handoff:
+            issues[key] = position['name']
+    return issues
+
+
+def require_upstream(issues):
+    if issues:
+        from runteams_core.foundation.contracts import ContractError
+        raise ContractError('请先给这些岗位连接上游：' + '、'.join(issues.values()) +
+                            '。在上游岗位的「工作下游」中选择对应岗位。')

@@ -286,8 +286,9 @@
   try{
    // A post-change read needs a full snapshot, including the background. It
    // must not join a conditional read that began before the change committed.
-   const backgroundRevision=afterEdit?undefined:s.data?.source_revision;
+   const backgroundRevision=afterEdit||!s.data?.upstream_issues?undefined:s.data.source_revision;
    const data=await request('workspace',{reference:s.reference,...(backgroundRevision?{background_revision:backgroundRevision}:{})});if(!active())return false;
+   if(backgroundRevision&&data.source_revision===backgroundRevision&&!Object.hasOwn(data,'upstream_issues'))data.upstream_issues=s.data.upstream_issues;
    if(data.source_revision===backgroundRevision && s.data?.workspace_background_src && !Object.hasOwn(data,'workspace_background_src')){
     data.workspace_background_src=s.data.workspace_background_src;
     data.workspace_background_color=s.data.workspace_background_color;
@@ -503,8 +504,10 @@
    const accepts=['employee','approval'].includes(column.kind),canCheck=column===checkColumn,canRun=!s.errorKey&&!s.pending&&s.data.runtime.status==='running';
    const selected=S.sel?.type==='source-pipeline'&&S.sel.id==='position'&&S.sel.positionKey===column.key,deferred=s.composerDrafts?.[column.key];
    const key=esc(column.key),name=esc(column.name);
+   const warning=s.data.upstream_issues&&Object.hasOwn(s.data.upstream_issues,column.key)
+    ? `<span class="pipeline-upstream-warning" role="img" aria-label="缺少上游岗位" title="需要上游交付。请在上游岗位的「工作下游」中选择此岗位。" data-app-i18n-aria-label="pipelineBoard.upstreamMissing" data-app-i18n-title="pipelineBoard.upstreamHint">${ICON('alert')}</span>` : '';
    const more=`<button type="button" class="column-more" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="更多列操作" aria-label="${name}的更多操作" data-app-i18n-title="pipelineBoard.columnActions" data-app-i18n-aria-label="pipelineBoard.columnActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:column.name}))}" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)">${ICON('more')}</button>`;
-   return `<div class="col ${accepts?'column-job':'column-status core-state-column'} column-color-${esc(column.tone)} core-pipeline-column${selected?' sel':''}"><div class="col-surface" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnClick(event,this.dataset.position)"><div class="chd k-${esc(column.kind)}" data-position="${key}" oncontextmenu="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)"><button type="button" class="column-worker-title" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.position(this.dataset.position)">${RunTeamsSourcePipelinePanels.columnAvatar(column)}<span class="t">${name}</span></button><div class="column-actions">${more}</div></div><div class="lane" data-node-id="${esc(column.key)}">${items.map(row=>coreWorkflowCard(row,column.kind)).join('')}${s.composer?.position===column.key?composeCard(s,column):deferred&&(deferred.autoStartAt||deferred.submitError||deferred.error)?queuedComposeCard(s,column,deferred):`<button type="button" class="addcard core-add-task" data-position="${esc(column.key)}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)" ${canRun||canCheck?'':'disabled'}>${ICON(canCheck?'check':'plus')}<span data-app-i18n="pipelineBoard.${canCheck?'checkTask':'newTask'}">${canCheck?'核对任务状态':'新建任务'}</span></button>`}</div></div></div>`;
+   return `<div class="col ${accepts?'column-job':'column-status core-state-column'} column-color-${esc(column.tone)} core-pipeline-column${selected?' sel':''}"><div class="col-surface" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnClick(event,this.dataset.position)"><div class="chd k-${esc(column.kind)}" data-position="${key}" oncontextmenu="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)"><button type="button" class="column-worker-title" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.position(this.dataset.position)">${RunTeamsSourcePipelinePanels.columnAvatar(column)}<span class="t">${name}</span>${warning}</button><div class="column-actions">${more}</div></div><div class="lane" data-node-id="${esc(column.key)}">${items.map(row=>coreWorkflowCard(row,column.kind)).join('')}${s.composer?.position===column.key?composeCard(s,column):deferred&&(deferred.autoStartAt||deferred.submitError||deferred.error)?queuedComposeCard(s,column,deferred):`<button type="button" class="addcard core-add-task" data-position="${esc(column.key)}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)" ${canRun||canCheck?'':'disabled'}>${ICON(canCheck?'check':'plus')}<span data-app-i18n="pipelineBoard.${canCheck?'checkTask':'newTask'}">${canCheck?'核对任务状态':'新建任务'}</span></button>`}</div></div></div>`;
   }).join('');
   const addStage=s.data.ui.mode==='creator'?'<div class="col"><button type="button" class="draft-column-trigger source-pipeline-add-stage" aria-haspopup="dialog" aria-expanded="false" onclick="RunTeamsSourcePipelinePanels.addStageMenu(this)" '+(s.error?'disabled':'')+'>'+ICON('plus')+'<span class="t" data-app-i18n="pipelineBoard.newStage">新环节</span></button></div>':'';
   return `<main class="home-workspace source-pipeline-workspace" aria-label="智能体团队工作区" data-app-i18n-aria-label="pipelineBoard.workspace"><section class="board core-pipeline-board" aria-label="任务看板" data-app-i18n-aria-label="pipelineBoard.taskBoard"><div class="cols">${html}${addStage}</div>${!columns.length?'<button type="button" class="btn ghost source-pipeline-add-role" onclick="RunTeamsSourcePipelinePanels.columnMenu(event)" data-app-i18n="pipelineEditor.editGroup">编辑分组</button>':''}${boardEmpty(s,columns,cards)}</section></main>`;
@@ -648,8 +651,15 @@
   }catch(error){S.booting=true;S.bootError=error;renderBootShell(S.bootRoute,error);}
  }
  function select(kind,extra={}){selectDetailWorkspace({type:'source-pipeline',id:kind,...extra});render();}
+ function warnMissingUpstream(issues){
+  const names=Object.values(issues).join('、');
+  if(!names)return false;
+  toast('请先给这些岗位连接上游：'+names+'。','err','pipelineBoard.connectBeforeRun',{names});
+  return true;
+ }
  async function control(action){
   const s=current();if(!s?.data||s.errorKey||s.controlBusy)return;
+  if(action!=='pause'&&!s.controlPending&&s.data.upstream_issues&&warnMissingUpstream(s.data.upstream_issues))return;
   // Preserve the exact command until its receipt is known. Update never starts.
   const previous=s.controlPending,focus=document.activeElement?.matches?.('.source-pipeline-runtime-action,[data-pipeline-runtime-recovery]');
   s.controlPending||={operation_id:crypto.randomUUID(),reference:s.reference,action,expected_revision:s.data.runtime.revision,...(action==='update'?{source_revision:s.data.source_revision}:{})};
@@ -922,6 +932,7 @@
  }
  async function compose(position,retry=false){
   const s=current();if(!s?.data||s.errorKey)return;
+  if(!s.pending&&s.data.upstream_issues&&warnMissingUpstream(s.data.upstream_issues))return;
   if(requestDetailWorkspaceLeave(()=>compose(position,retry)))return;
   if(!RunTeamsSourcePipelinePanels.columns(s).some(column=>column.key===position))return;
   const old=s.composer;if(s.sending)return;if(old&&old.position!==position){composeDraft(document.getElementById('source_pipeline_task'));if(!s.pending){(s.composerDrafts??={})[old.position]=old;if(String(old.title||'').trim()&&!old.autoStartAt)deferComposer(s,old);}}

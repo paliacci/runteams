@@ -187,6 +187,8 @@
 .overview-pending-workspace .pending-pipeline .core-pipeline-board{
  container:pipeline-board / inline-size;
 }
+.core-pipeline-column .pipeline-upstream-warning{display:inline-flex;align-items:center;flex:none;color:var(--status-warning)}
+.core-pipeline-column .pipeline-upstream-warning svg{width:15px;height:15px}
 @container pipeline-board (min-width:0px){
  .cols{--visible-columns:1;--column-gap:22px;gap:var(--column-gap)}
  .cols>.col{

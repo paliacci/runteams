@@ -175,6 +175,10 @@
           },
           "maxItems": 6
         },
+        "requires_upstream": {
+          "type": "boolean",
+          "description": "Set true when this work must receive a handoff from another pipeline position. User-provided inputs alone do not require an upstream position."
+        },
         "show_in_overview": {
           "type": "boolean"
         }

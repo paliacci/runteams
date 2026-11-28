@@ -64,6 +64,7 @@ class StateCreationTests(TestCase):
         with ExitStack() as stack:
             for target, value in [
                 ('runteams_core.pipelines.pipeline_references.checked_reference', lambda ref: ref),
+                ('runteams_core.pipelines.source_pipeline_flow.declared', lambda package, skill: {}),
                 ('runteams_core.pipelines.source_pipeline_work.source', lambda ref: SimpleNamespace(locked=nullcontext, _head=lambda: 'revision')),
                 ('runteams_core.pipelines.source_pipeline_control.read', lambda *args: self.active),
                 ('runteams_core.pipelines.source_pipeline_control.admit', lambda *args: (self.role, 1)),

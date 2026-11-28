@@ -185,6 +185,17 @@ def admit(connection, core, ref, candidate,start_column_key=None):
     return bundle['roles'][position['key']], bundle['generation']
 
 
+def check_bundle_upstream(bundle):
+    from runteams_core.pipelines.pipeline_dependency_contracts import require_upstream, upstream_issues
+    from runteams_core.pipelines.source_pipeline_flow import declared
+
+    def work_for(position):
+        package = bundle['roles'][position['key']]['package']
+        return declared(package, position['skill_key']) or {}
+
+    require_upstream(upstream_issues(bundle['asset']['pipeline'], work_for))
+
+
 def prepare_bundle(ref, operation_id, revision):
     from runteams_core.authoring.source.creator_source_import import validate_source
     revisions = work.source(ref)
@@ -192,6 +203,8 @@ def prepare_bundle(ref, operation_id, revision):
         if revisions._head() != revision:
             raise ContractError('智能体团队源码已有更新，请重新核对要应用的版本。')
         files = revisions._files(revision)
+    from runteams_core.pipelines.pipeline_employee_dependencies import check_source_upstream
+    check_source_upstream(ref, revision, files)
     compiled = validate_source(files)
     asset = compiled['pipelines'].get(ref['pipeline_source'])
     if asset is None:
@@ -484,8 +497,16 @@ def command(core, data, active_ids=()):
                         raise ContractError('在途工作已变化，请重新检查更新影响并确认。')
             candidate = prepare_bundle(ref, key, request['source_revision'])
         else:
+            from runteams_core.pipelines.pipeline_employee_dependencies import check_source_upstream
             saved=read(core,ref);bundle=saved['bundle']
+            revisions = work.source(ref)
+            with revisions.locked():
+                head = revisions._head()
+                files = revisions._files(head) if not bundle or bundle['revision'] != head else None
+            if files is not None:
+                check_source_upstream(ref, head, files)
             if bundle:
+                check_bundle_upstream(bundle)
                 work._selection(bundle['asset'])
             from runteams_core.employees.employee_context import current as employee_context
 

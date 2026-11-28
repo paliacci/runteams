@@ -46,3 +46,31 @@ class LocalMemberTests(unittest.TestCase):
             dependencies.member_reference(foreign, {'source': 'x'})
         with self.assertRaises(PermissionError):
             host.member_assets(self.pipeline, {}, {'kind': 'download'})
+
+
+class UpstreamRequirementTests(unittest.TestCase):
+    def setUp(self):
+        self.worker = {'key': 'review', 'name': '审查员', 'kind': 'employee',
+                       'employee_ref': 'worker', 'skill_key': 'review'}
+        self.graph = {'positions': [self.worker, {'kind': 'approval', 'key': 'accept'}],
+                      'edges': [{'from': 'review', 'to': 'accept'}]}
+
+    def test_required_handoff_depends_on_the_selected_work_and_a_real_incoming_edge(self):
+        from runteams_core.pipelines.pipeline_dependency_contracts import upstream_issues
+        def issues(work):
+            return upstream_issues(self.graph, lambda _: work)
+        self.assertEqual(issues({'requires_upstream': True}), {'review': '审查员'})
+        self.assertEqual(issues({'input_schema': {'required': ['file']}}), {})
+        self.graph['edges'].extend([{'from': 'missing', 'to': 'review'}, {'from': 'review', 'to': 'review'}])
+        self.assertEqual(issues({'requires_upstream': True}), {'review': '审查员'})
+        self.graph['edges'].append({'from': 'accept', 'to': 'review'})
+        self.assertEqual(issues({'requires_upstream': True}), {})
+
+    def test_older_work_can_require_an_employee_handoff_without_a_new_flag(self):
+        from runteams_core.pipelines.pipeline_dependency_contracts import upstream_issues
+        field = {'key': 'report', 'source': 'employee', 'visible_to': ['review'], 'writers': ['accept']}
+        self.graph['parameters'] = [field]
+        self.assertEqual(upstream_issues(self.graph, lambda _: {}), {})
+        self.assertEqual(upstream_issues(self.graph, lambda _: {'input_schema': {'required': ['report']}}), {'review': '审查员'})
+        field.update(required=True, source='user')
+        self.assertEqual(upstream_issues(self.graph, lambda _: {}), {})

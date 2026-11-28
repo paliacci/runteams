@@ -148,6 +148,14 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
     revision, asset, files = _definition(ref)
     from runteams_core.pipelines.pipeline_avatars import image_src, source_fields
     icon = source_fields(asset, files)
+    from runteams_core.pipelines.pipeline_employee_dependencies import source_upstream_issues
+    upstream = {}
+    if revision != background_revision:
+        try:
+            upstream['upstream_issues'] = source_upstream_issues(ref, revision, files, asset)
+        except (ValueError, KeyError, PermissionError, OSError):
+            # A transient employee read failure should not prevent opening the board.
+            upstream['upstream_issues'] = None
     # The runtime and its cards share one snapshot without waiting for a work writer.
     with core.repository.storage.connect(readonly=True) as connection:
         runtime = control.state(core, ref, active_ids, connection=connection)
@@ -185,7 +193,7 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
             'name': asset['pipeline']['name'], 'description': asset.get('description', ''), 'source_revision': revision,
             **({'avatar': icon['avatar'], 'avatar_src': image_src(icon)} if icon else {}),
             **(display_fields(asset, files=files) if revision != background_revision else {}),
-            'pipeline': copy.deepcopy(asset['pipeline']), 'programs_available': bool(asset.get('programs')),
+            **upstream, 'pipeline': copy.deepcopy(asset['pipeline']), 'programs_available': bool(asset.get('programs')),
             'runtime': runtime, 'workflows': workflows,
             **({'board_chat': board_chat} if board_chat else {}),
             'ui': ui, 'allowed_modes': current().allowed_modes(ref), 'storage_scope': 'device'}

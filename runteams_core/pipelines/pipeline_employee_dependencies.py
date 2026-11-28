@@ -53,3 +53,35 @@ def prepare(pipeline, member, operation, revision, *, runtime_selection=None):
     assets, pin = _resolve(pipeline, member)
     description = _description(assets, pin, revision)
     return assets.prepare(description, operation, runtime_selection)
+
+
+def source_upstream_issues(ref, revision, files, asset):
+    """Read the selected skill from the exact embedded source or employee pin."""
+    from runteams_core.authoring.creator_contracts import strict_json
+    from runteams_core.authoring.creator_conversation_assets import extension
+
+    members = {member['ref']: member for member in asset['employees']}
+
+    def work_for(position):
+        member = members[position['employee_ref']]
+        skill = position['skill_key']
+        if 'source' in member:
+            employee = strict_json(files[member['source']])
+            directory = next((path for path in employee['skill_dirs']
+                              if path.rsplit('/', 1)[-1] == skill), None)
+            if directory is not None:
+                return strict_json(files.get(directory + '/runteams.json', b'{}')).get('work') or {}
+        else:
+            employee = describe(ref, member, revision)['asset']
+            for bundle in employee['skill_bundles']:
+                if bundle['package_key'] == skill:
+                    return extension(bundle).get('work') or {}
+        raise CreatorContractError('invalid_employee_dependency', '无法读取岗位技能，请重新选择员工。')
+
+    return pipeline_dependency_contracts.upstream_issues(asset['pipeline'], work_for)
+
+
+def check_source_upstream(ref, revision, files):
+    from runteams_core.authoring.creator_contracts import strict_json
+    asset = strict_json(files[ref['pipeline_source']])
+    pipeline_dependency_contracts.require_upstream(source_upstream_issues(ref, revision, files, asset))

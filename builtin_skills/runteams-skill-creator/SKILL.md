@@ -18,6 +18,7 @@ metadata:
 - 技能是员工完整作品内部的资源。在员工创作对话与设置中的资产编辑器里修改同一作品源树，随员工资产一起检查、保存和发布。目录名与 YAML name 保持一致，中文名称用 metadata.display_name；不写数据库或自行调用保存接口。员工任务交付的技能目录是资源，只有实际完成员工资产保存或发布后才说明对应结果。
 - 技能调用本机 FFmpeg 工具时，在该技能的 `SKILL.md` 页首 YAML 的 `metadata` 中声明实际用到的工具。例如 `runteams-environment: ffmpeg ffprobe` 表示两项都需要。当前支持 `ffmpeg` 和 `ffprobe`，只用一个就只填一个。员工概览读取本员工的声明，智能体团队按岗位绑定的技能汇总检查。
 - 产品派工技能使用 [正式扩展合同](references/product-extension-contract.json) 生成 runteams.package-extension/v3 的稳定 work：按目标定义工作、输入、交付和完成要求，步骤来自具体方法与代表样例。方法仍在 SKILL.md，脚本和参考资料保持独立。标准资源可没有 work，但不能从正文猜为正式工作。删除 capabilities、network_access、default_mount；不写本机账户、原件路径或模型执行凭据。
+- 如果这项工作必须由另一个岗位先交付，在 work 中声明 `requires_upstream: true`。用户可以直接提供材料或填写必填输入时，无需声明。
 - work.input_schema 直接约束业务参数，例如字符统计的输入是 `{"text":"A😀"}`，不是 `{"parameters":{"text":"A😀"}}`。任务信封的 schema、objective、context、parameters、inputs、module_bindings、asset_bindings 不进入业务输入声明。work.output_schema 直接约束 `{"count":2}` 等业务结果，不包装平台 complete.output 或工具回执。
 - 代表样例的输入、实际脚本输入和正式业务参数必须对应；读回实际产物后按 output_schema 核对。正常、缺参和错误类型都要检查声明与方法，不能用“本地全部通过”掩盖真正派工参数不被声明接受。员工选用、发布和真实派工由产品流程另验；不能为自验绕过产品装配员工。
 - 为员工配置快捷问题时，先选用户会单独交办的典型任务，可按工作对象或使用场景区分，跨可见技能合计 2–3 项。并排看短标题应能直接选出自己要做的工作。点击后的提问说明期望结果，语言方向、已有材料和工作进度由实际委托决定。选题用例见 SDK 的 authoring 参考。可点击的工作示例属于正式 work.examples，由 show_in_overview 控制展示。新建或修改问题时，title 和 prompt 保留原文，translations 的 en 或 zh-CN 条目填入另一种语言的完整 title 和 prompt；两种语言对任务和交付物的要求一致。按用途从合同的图标列表中选择，例如搜索用 search、撰写用 edit；没有贴切图标时可省略，默认显示星光（spark）。未声明或 examples=[] 就是零示例；不从正文、样例资源或旧 trial_input 猜测恢复。提示示例不构成业务授权、资产授权或路径权限。

@@ -136,6 +136,15 @@ def verified_pipeline_asset(value):
     validate_pipeline_bindings(pipeline, {
         ref: [entry['package_key'] for entry in asset['employee']['skill_refs']]
         for ref, asset in by_ref.items()})
+    from runteams_core.authoring.creator_conversation_assets import extension
+    from runteams_core.pipelines.pipeline_dependency_contracts import require_upstream, upstream_issues
+
+    def selected_work(position):
+        employee = by_ref[position['employee_ref']]
+        bundle = next(b for b in employee['skill_bundles'] if b['package_key'] == position['skill_key'])
+        return extension(bundle).get('work') or {}
+
+    require_upstream(upstream_issues(pipeline, selected_work))
     # Return/rework edges use the same graph authority as source work.
     # The execution ledger's visit guard bounds loops; publication cannot erase them.
     return copy.deepcopy(value)

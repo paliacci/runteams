@@ -435,6 +435,8 @@ def create(core, data, *, rerun=None, repeat_order=None, prepare_inputs=None,
     candidate = active['bundle']
     if not candidate or candidate['revision'] != revision:
         candidate = control.prepare_bundle(ref, key, revision)
+    else:
+        control.check_bundle_upstream(candidate)
     position, _ = _selection(candidate['asset'], request.get('start_column_key'))
     role = candidate['roles'][position['key']]
     from runteams_core.employees.employee_context import current as employee_context

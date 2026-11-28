@@ -87,6 +87,7 @@ class CardDispatchTests(TestCase):
             (work, 'stage_snapshot', lambda package, context, configuration: {
                 'schema': 'runteams.employee-chat-work/v1', 'package': package,
                 'employee_reference': {}, 'definition': {'positions': [], 'edges': []}, 'pipeline_work': context}),
+            (flow, 'declared', lambda package, skill: {}),
             (flow, 'payload_for', lambda _core, _connection, frozen, _role: copy.deepcopy(frozen['pipeline_input']))]:
             stack.enter_context(patch.object(target, name, side_effect=replacement))
         stack.enter_context(patch('runteams_core.pipelines.pipeline_task_configuration.fields', return_value=[]))
