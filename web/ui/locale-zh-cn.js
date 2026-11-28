@@ -1299,6 +1299,8 @@ globalThis.RUNTEAMS_LOCALES = {
   "pipelineBoard.recoveryReadFailed": "无法核对上次的操作记录",
   "pipelineBoard.recoveryReadHint": "仍可查看任务和交付物。",
   "pipelineBoard.recoveryReading": "正在核对操作记录…",
+  "pipelineBoard.retryRecovery": "重试核对操作记录",
+  "pipelineBoard.recoveryRetryHint": "点击图标重试。",
   "pipelineWork.recoveryReadOnly": "核对上次操作前，可以查看任务和交付物。",
   "pipelineWork.confirmConfiguration": "确认配置并继续",
   "pipelineWork.configurationRequired": "补充配置",

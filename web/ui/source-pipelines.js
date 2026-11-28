@@ -302,11 +302,21 @@
   s.controlUnknown=!!s.controlPending;
  }
  async function retryRecovery(){
-  const s=current();if(!s?.data||!s.errorKey)return;
-  const ready=await readRecovery(true);if(!matches(s)||!ready)return;
-  finishRecovery(s,true);
-  if(!recoveryBlocked(s)&&S.sel?.id==='work')RunTeamsSourcePipelinePanels.mountSigningConfiguration(S.sel);
+  const s=current();if(!s?.data||!s.errorKey||s.retryingRecovery)return;
+  const focused=document.activeElement?.matches('.source-pipeline-recovery-trigger');
+  s.retryingRecovery=true;
   render();
+  const ready=await readRecovery(true);if(!matches(s))return;
+  s.retryingRecovery=false;
+  if(ready){
+   finishRecovery(s,true);
+   if(!recoveryBlocked(s)&&S.sel?.id==='work')RunTeamsSourcePipelinePanels.mountSigningConfiguration(S.sel);
+  }
+  render();
+  if(focused&&document.activeElement===document.body){
+   const next=document.querySelector('#rgPipelineHead .source-pipeline-recovery-trigger, #rgPipelineHead .source-pipeline-runtime-action:not(:disabled)');
+   next?.focus({preventScroll:true});
+  }
   if(!recoveryBlocked(s)&&s.openResults)await openOverviewResults(s);
  }
  async function refresh({afterEdit=false,silent=false}={}){
@@ -476,8 +486,24 @@
   const mode=disabled?'':RunTeamsHost.pipeline.creationModeControl(s);
   const heading=RunTeamsShell.workspaceHeading(name,titleAttributes,statusMarkup(s),canRename);
   const discussion=S.localLibrary?`<button type="button" class="btn sm" onclick="RunTeamsSourcePipelines.newDiscussion()" ${disabled||s.creatingDiscussion?'disabled':''}>${ICON('square-pen')}<span data-app-i18n="pipelineBoard.newDiscussion">新建讨论</span></button>`:'';
-  const controls=`<div class="conversation-panel-controls">${discussion}${runtimeAction(s,disabled)}${mode}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
+  const controls=`<div class="conversation-panel-controls">${discussion}${recoveryStatus(s)}${runtimeAction(s,disabled)}${mode}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
   return RunTeamsShell.pageHeader(icon+heading,controls,true);
+ }
+ function recoveryStatus(s){
+  if(!s.data||!recoveryBlocked(s))return '';
+  const busy=s.recovering||s.retryingRecovery,description='pipeline-recovery-description';
+  const title=busy?'正在核对操作记录…':s.error;
+  const titleKey=busy?'pipelineBoard.recoveryReading':s.errorKey;
+  const label=busy?title:'重试核对操作记录',labelKey=busy?titleKey:'pipelineBoard.retryRecovery';
+  return `<span class="source-pipeline-recovery" onpointerleave="delete this.dataset.dismissed">
+   <button type="button" class="source-pipeline-recovery-trigger" aria-label="${label}" data-app-i18n-aria-label="${labelKey}" aria-describedby="${description}" ${busy?'aria-busy="true" aria-disabled="true"':''}
+    onkeydown="if(event.key==='Escape')this.parentElement.dataset.dismissed='true'" onblur="delete this.parentElement.dataset.dismissed" onclick="RunTeamsSourcePipelines.retryRecovery()">${busy?'<span class="pipeline-run-spinner" aria-hidden="true"></span>':ICON('alert')}</button>
+   <span id="${description}" class="source-pipeline-recovery-tooltip" role="tooltip">
+    <strong data-app-i18n="${titleKey}">${esc(title)}</strong>
+    <span data-app-i18n="pipelineBoard.recoveryReadHint">仍可查看任务和交付物。</span>
+    ${busy?'':'<span data-app-i18n="pipelineBoard.recoveryRetryHint">点击图标重试。</span>'}
+   </span>
+  </span>`;
  }
  function boardEmpty(s,columns,cards){
   if(s.error||s.pending||s.recovering)return '';
@@ -505,11 +531,10 @@
  function workspaceFeedback(s){
   if(!s?.data)return '';
   const hasCards=boardWorkflows(s).length>0;
-  const noteKey=s.errorKey?'pipelineBoard.recoveryReadHint':hasCards?'pipelineBoard.cachedBoard':'pipelineBoard.cachedEmptyBoard';
-  const notice=s.recovering?'<p class="source-pipeline-runtime-checking" role="status" data-app-i18n="pipelineBoard.recoveryReading">正在核对操作记录…</p>':
-   s.error?RunTeamsLoadFailure.markup({variant:'local',title:s.errorKey?s.error:'无法更新进度',titleKey:s.errorKey||'pipelineBoard.refreshFailed',
-   note:s.errorKey?'仍可查看任务和交付物。':hasCards?'正在显示上次载入的看板。':'上次载入看板时还没有任务。',noteKey,
-   labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',retry:s.errorKey?'RunTeamsSourcePipelines.retryRecovery()':'RunTeamsSourcePipelines.retryBoard()'}):'';
+  const noteKey=hasCards?'pipelineBoard.cachedBoard':'pipelineBoard.cachedEmptyBoard';
+  const notice=s.error&&!recoveryBlocked(s)?RunTeamsLoadFailure.markup({variant:'local',title:'无法更新进度',titleKey:'pipelineBoard.refreshFailed',
+   note:hasCards?'正在显示上次载入的看板。':'上次载入看板时还没有任务。',noteKey,
+   labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',retry:'RunTeamsSourcePipelines.retryBoard()'}):'';
   let runtime='';
   if(s.controlBusy==='checking'){
    runtime='<p class="source-pipeline-runtime-checking" role="status" data-app-i18n="pipelineBoard.checking">正在核对…</p>';

@@ -1269,6 +1269,8 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "pipelineBoard.recoveryReadFailed": "Couldn’t check the last action",
   "pipelineBoard.recoveryReadHint": "You can still view tasks and deliverables.",
   "pipelineBoard.recoveryReading": "Checking previous actions…",
+  "pipelineBoard.retryRecovery": "Retry checking previous actions",
+  "pipelineBoard.recoveryRetryHint": "Select the icon to try again.",
   "pipelineWork.recoveryReadOnly": "You can view tasks and deliverables while the last action is being checked.",
   "pipelineWork.confirmConfiguration": "Confirm configuration and continue",
   "pipelineWork.configurationRequired": "Required configuration",
