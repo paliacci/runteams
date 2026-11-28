@@ -417,14 +417,20 @@ function routeConditionCaption(pipeline,when='completed'){
 }
 function stageConnections(pipeline){
  const {positions,edges}=pipeline,names=new Map([...positions,...(pipeline.states||[])].map(node=>[node.key,node.name]));
- names.set(WAIT_FOR_INPUT,stageCopy('pipelineEditor.waitHere','留在当前岗位，待人工处理'));
- if(pipeline.routing_policy===STATUS_FIRST_ROUTING)names.set(COMPLETE_HERE,stageCopy('pipelineEditor.completeHere','留在当前岗位并完成'));
  const existing=edges.map((edge,index)=>({index,from:edge.from,when:edge.when||'completed',to:edge.to}));
  const free=positions.flatMap(position=>{
   const when=position.kind==='approval'?'approved':'completed';
   return existing.some(edge=>edge.from===position.key&&edge.when===when)?[]:[{from:position.key,when}];
  });
- return [...existing.filter(edge=>edge.to!==WAIT_FOR_INPUT),...free].map(edge=>({...edge,label:[names.get(edge.from),routeConditionCaption(pipeline,edge.when),edge.to&&names.get(edge.to)].filter(Boolean).join(' → ')}));
+ return [...existing.filter(edge=>edge.to!==WAIT_FOR_INPUT),...free].map(edge=>{
+  const from=names.get(edge.from),to=names.get(edge.to);
+  const between=edge.to&&edge.to!==COMPLETE_HERE;
+  const condition=routeConditionCaption(pipeline,edge.when);
+  const handoff=edge.when==='completed'?RunTeamsLocale.t('pipelineBoard.onRoleDone',{from}):
+   RunTeamsLocale.t('pipelineBoard.onRoleResult',{from,condition});
+  return {...edge,placement:RunTeamsLocale.t(between?'pipelineBoard.insertBetween':'pipelineBoard.insertAfter',{from,to}),
+   condition:edge.to===COMPLETE_HERE?RunTeamsLocale.t('pipelineBoard.endAtNewRole',{handoff}):handoff};
+ });
 }
 function connectStage(pipeline,key,kind,connection){
  if(connection.index===undefined){
@@ -445,7 +451,7 @@ async function addStageMenu(trigger){
  if(p.draft||p.pending||p.saving||p.commitRefresh)return settings();
  closeTransientMenus();
  let nodes=false,ready=false,failed=false,observer,anchor=trigger,connections=[],routing=null;
- let scrollList,submittedKey,saveFeedback;
+ let scrollList,submittedKey,actionButton;
  function updateListFade(){
   if(!scrollList)return;
   const {scrollTop,scrollHeight,clientHeight}=scrollList;
@@ -499,7 +505,12 @@ async function addStageMenu(trigger){
   }).join('');
   const noMatches=rows?`<div data-stage-no-results hidden>${RunTeamsEmptyStates.markup('employeeChoices',{title:'没有匹配的员工',titleKey:'pipelineBoard.noStageMatches'})}</div>`:'';
   const list=loading?RunTeamsSkeletons.region('pipeline-stage-employees',3,'pipelineEditor.choicesLoading'):rows+noMatches+employeeChoicesStatus(p);
-  return `<div class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" data-stage-search ${loading?'disabled':''} placeholder="搜索员工" aria-label="搜索员工" autocomplete="off" data-app-i18n-placeholder="pipelineBoard.searchStages" data-app-i18n-aria-label="pipelineBoard.searchStages"></label>${createButton('button','data-stage-create-employee')}</div><div class="draft-picker-list">${list}</div>`;
+  let hint='';
+  if(!loading&&choices.length){
+   if(!asset.pipeline.positions.length)hint=stageCopy('pipelineBoard.firstRole','选中的岗位将作为任务起点');
+   else if(connections.length===1)hint=RunTeamsLocale.t('pipelineBoard.onlyPlacement',{placement:connections[0].placement,condition:connections[0].condition});
+  }
+  return `<div class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" data-stage-search ${loading?'disabled':''} placeholder="搜索员工" aria-label="搜索员工" autocomplete="off" data-app-i18n-placeholder="pipelineBoard.searchStages" data-app-i18n-aria-label="pipelineBoard.searchStages"></label>${createButton('button','data-stage-create-employee')}</div>${hint?`<p class="stage-placement-hint">${esc(hint)}</p>`: ''}<div class="draft-picker-list">${list}</div>`;
  }
  function nodesMarkup(){
   const existing=new Set((p.data.asset.pipeline.states||[]).map(state=>state.kind));
@@ -509,19 +520,23 @@ async function addStageMenu(trigger){
   }).join('');
   return `<form class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" name="stageName" required maxlength="160" aria-label="自定义状态名称" data-app-i18n-aria-label="pipelineBoard.customStage" placeholder="自定义状态名称" data-app-i18n-placeholder="pipelineBoard.customStage" autocomplete="off"></label>${createButton('submit')}</form><div class="draft-picker-list state-list"><button class="draft-picker-row state-row approval-row" type="button" data-stage-kind="approval"><i class="draft-state-dot approval"></i><span class="draft-picker-copy"><b data-app-i18n="pipelineBoard.stageApproval">人工审批</b></span>${ICON('chev')}</button>${rows}</div>`;
  }
+ function placementForm(){
+  const rows=connections.map((edge,index)=>`<label class="stage-placement-option"><input type="radio" name="connection" value="${index}" required data-stage-connection><span><b>${esc(edge.placement)}</b><small>${esc(edge.condition)}</small></span></label>`).join('');
+  const question=RunTeamsLocale.t('pipelineBoard.placeStage',{name:routing.name});
+  const choices=rows?`<fieldset><legend>${esc(question)}</legend><div class="stage-placement-list">${rows}</div></fieldset>`:
+   '<p role="status" data-app-i18n="pipelineBoard.noPlacement">没有可用位置。请先在已有岗位的详情中调整任务去向。</p>';
+  return `<form class="source-pipeline-stage-route">${choices}<div class="source-pipeline-stage-route-actions"><button class="btn sm" type="button" data-stage-back data-app-i18n="shell.settingsBack">返回</button>${rows?'<button class="btn pri sm" type="submit" disabled data-app-i18n="pipelineBoard.add">添加</button>':''}</div></form>`;
+ }
  function paint(){
-  if(!active())return;
+  if(!active()||submittedKey)return;
   const tabs=`<div class="draft-picker-tabs" role="tablist" aria-label="环节类型" data-app-i18n-aria-label="pipelineBoard.stageTypes"><button type="button" role="tab" data-stage-tab="roles" aria-selected="${!nodes}" class="${nodes?'':'on'}" data-app-i18n="pipelineEditor.roles">岗位</button><button type="button" role="tab" data-stage-tab="nodes" aria-selected="${nodes}" class="${nodes?'on':''}" data-app-i18n="pipelineBoard.stageNodes">流程节点</button></div>`;
   let content;
-  if(submittedKey){
-   const retry=saveFeedback&&p.draft&&!p.pending&&!p.conflict?'<button type="button" class="btn sm" data-stage-save-retry data-app-i18n="employeeHistory.retry">重试</button>':'';
-   content=saveFeedback?`<p role="alert">${esc(saveFeedback)}</p>${retry}<button type="button" class="btn sm" data-stage-settings data-app-i18n="pipelineSettings.title">智能体团队设置</button>`:'<p role="status" data-app-i18n="employeeSettings.saving">正在保存…</p>';
-  }else if(routing){
-   content=`<form class="source-pipeline-stage-route"><label><span data-app-i18n="pipelineBoard.stageConnection">接入流转</span><select class="inp" required data-stage-connection>${options([['','选择接入位置','pipelineBoard.chooseStageConnection'],...connections.map((edge,index)=>[String(index),edge.label])],'')}</select></label><div class="source-pipeline-stage-route-actions"><button class="btn sm" type="button" data-stage-back data-app-i18n="shell.settingsBack">返回</button><button class="btn pri sm" type="submit" data-app-i18n="pipelineBoard.add">添加</button></div></form>`;
+  if(routing){
+   content=placementForm();
   }else if(!ready&&failed){
    content='<p role="alert" data-app-i18n="pipelineBoard.readFailed">无法读取智能体团队。</p><button class="btn sm" type="button" data-stage-retry data-app-i18n="employeeHistory.retry">重试</button>';
   }else content=nodes?(ready?nodesMarkup():RunTeamsSkeletons.region('history',3,'pipelineBoard.loading')):rolesMarkup();
-  menu.innerHTML=title+(routing||submittedKey?'':tabs)+`<div class="draft-picker-panel">${content}</div>`;
+  menu.innerHTML=title+(routing?'':tabs)+`<div class="draft-picker-panel">${content}</div>`;
   const retry=menu.querySelector('[data-read-retry]');
   if(retry)retry.onclick=readChoices;
   RunTeamsLocale.apply(menu);
@@ -542,13 +557,13 @@ async function addStageMenu(trigger){
  async function readChoices(){
   const reading=readEmployeeChoices();
   paint();await reading;if(!routing)paint();
-  if(!nodes&&document.activeElement===document.body)menu.querySelector('[data-stage-search], [data-stage-tab="roles"]')?.focus({preventScroll:true});
+  if(!submittedKey&&!nodes&&document.activeElement===document.body)menu.querySelector('[data-stage-search], [data-stage-tab="roles"]')?.focus({preventScroll:true});
  }
  function chooseStage(kind,options={}){
   if(!active()||!ready)return;
   if(!p.data.asset.pipeline.positions.length)return commit(kind,options);
   if(connections.length===1)return commit(kind,options,connections[0]);
-  routing={kind,options};paint();menu.querySelector('[data-stage-connection]')?.focus({preventScroll:true});
+  routing={kind,options,name:options.name||p.choices[options.choiceIndex].employee_name};paint();menu.querySelector('[data-stage-connection], [data-stage-back]')?.focus({preventScroll:true});
  }
  async function commit(kind,options,route=null){
   if(!active()||!ready||p.draft||p.pending||p.saving||p.commitRefresh||kind!=='states'&&!route&&p.data.asset.pipeline.positions.length)return;
@@ -560,12 +575,22 @@ async function addStageMenu(trigger){
  }
  async function saveStage(){
   const selection=S.sel,sequence=_detailOpenSequence;
-  saveFeedback='';paint();
+  menu.setAttribute('aria-busy','true');
+  for(const control of menu.querySelectorAll('button:not([data-stage-close]),input'))control.disabled=true;
+  const spinner=document.createElement('span');
+  spinner.className='pipeline-run-spinner stage-save-spinner';spinner.setAttribute('aria-hidden','true');
+  actionButton?.classList.add('stage-save-active');actionButton?.append(spinner);
   await save(false,s);
   if(!active())return;
   if(p.draft||p.pending||p.commitRefresh){
-   saveFeedback=p.validationError||stageCopy(p.error||'pipelineEditor.saveRejected','修改未生效。请检查后重试。');
-   paint();menu.querySelector('[data-stage-settings]')?.focus({preventScroll:true});return;
+   menu.removeAttribute('aria-busy');
+   spinner.remove();actionButton?.classList.remove('stage-save-active');
+   menu.querySelector('.stage-save-feedback')?.remove();
+   const reason=p.validationError||stageCopy(p.error||'pipelineEditor.saveRejected','修改未生效。请检查后重试。');
+   const retry=p.draft&&!p.pending&&!p.conflict?'<button class="btn sm" type="button" data-stage-save-retry data-app-i18n="employeeHistory.retry">重试</button>':'';
+   menu.insertAdjacentHTML('beforeend',`<div class="stage-save-feedback"><p role="alert">${esc(reason)}</p>${retry}<button class="btn sm" type="button" data-stage-settings data-app-i18n="pipelineSettings.title">智能体团队设置</button></div>`);
+   RunTeamsLocale.apply(menu.lastElementChild);
+   menu.querySelector('[data-stage-save-retry],[data-stage-settings]')?.focus({preventScroll:true});return;
   }
   close();
   if(S.sel!==selection||_detailOpenSequence!==sequence)return;
@@ -576,7 +601,9 @@ async function addStageMenu(trigger){
  menu.onclick=event=>{
   const button=event.target.closest('button');if(!button)return;
   if(button.matches('[data-stage-close]')){anchor.focus({preventScroll:true});close();return;}
-  if(button.matches('[data-stage-save-retry]')&&active()&&saveFeedback&&!p.saving)return saveStage();
+  if(menu.getAttribute('aria-busy')==='true')return;
+  actionButton=button;
+  if(button.matches('[data-stage-save-retry]')&&active()&&!p.saving)return saveStage();
   if(button.matches('[data-stage-settings]')){close();return settings();}
   if(button.matches('[data-stage-retry]'))return load();
   if(button.matches('[data-stage-create-employee]')){close();return newEmployeeConversation();}
@@ -595,6 +622,9 @@ async function addStageMenu(trigger){
   }
  };
  menu.oninput=event=>{
+  if(event.target.matches('[data-stage-connection]')){
+   event.target.form.querySelector('[type="submit"]').disabled=false;return;
+  }
   if(!event.target.matches('[data-stage-search]'))return;
   const term=event.target.value.trim().toLocaleLowerCase();
   const rows=[...menu.querySelectorAll('[data-stage-filter]')];
@@ -605,7 +635,9 @@ async function addStageMenu(trigger){
  };
  menu.onsubmit=event=>{
   event.preventDefault();
-  if(routing){const route=connections[event.target.querySelector('[data-stage-connection]').value];if(route)void commit(routing.kind,routing.options,route);return;}
+  if(submittedKey)return;
+  actionButton=event.submitter||event.target.querySelector('[type="submit"]');
+  if(routing){const route=connections[event.target.querySelector('[data-stage-connection]:checked')?.value];if(route)void commit(routing.kind,routing.options,route);return;}
   const input=event.target.elements.stageName,name=input.value.trim();
   if(name)void commit('states',{stateKind:'pool',name});
  };

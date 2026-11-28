@@ -160,9 +160,25 @@
 .source-pipeline-add-picker .draft-picker-list[data-fade-top]{--picker-fade-top:10px}
 .source-pipeline-add-picker .draft-picker-list[data-fade-bottom]{--picker-fade-bottom:10px}
 .source-pipeline-add-picker .draft-picker-panel>p{margin:8px 4px;font-size:12px;color:var(--text-secondary)}
-.source-pipeline-stage-route{display:grid;gap:8px;padding:4px;color:var(--text-secondary);font-size:11px}
-.source-pipeline-stage-route label{display:grid;gap:4px}
-.source-pipeline-stage-route .inp{width:100%;height:32px;min-width:0;padding:0 6px;appearance:auto}
+.stage-placement-hint{margin:6px 4px;color:var(--text-secondary);font-size:12px}
+.source-pipeline-stage-route{display:grid;gap:12px;padding:4px}
+.source-pipeline-stage-route fieldset{min-width:0;margin:0;border:0;padding:0}
+.source-pipeline-stage-route legend{max-width:100%;margin-bottom:8px;padding:0;font-weight:600;overflow-wrap:anywhere}
+.stage-placement-list{display:grid;gap:4px;max-height:min(40vh,280px);overflow:auto}
+.stage-placement-option{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:6px;cursor:pointer}
+.stage-placement-option:is(:hover,:has(:checked)){background:var(--rail-active)}
+.stage-placement-option input{flex:none;margin:3px 0 0;accent-color:var(--text-primary)}
+.stage-placement-option span{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.stage-placement-option b{font-size:13px;font-weight:500;color:var(--text-primary)}
+.stage-placement-option small,.stage-save-feedback{font-size:12px;color:var(--text-secondary)}
+.stage-save-active{position:relative}
+.stage-save-active.draft-picker-row>:is(.i,em):has(+.stage-save-spinner){visibility:hidden}
+.stage-save-active.btn,.stage-save-active.draft-picker-create-worker{color:transparent}
+.stage-save-active>.stage-save-spinner{position:absolute;inset:0;margin:auto;color:var(--text-primary);pointer-events:none}
+.stage-save-active.pri>.stage-save-spinner{color:var(--btn-primary-text,#fff)}
+.stage-save-active.draft-picker-row>.stage-save-spinner{margin-inline-end:8px}
+.stage-save-feedback{padding:8px}
+.stage-save-feedback button+button{margin-inline-start:6px}
 .source-pipeline-stage-route-actions{display:flex;justify-content:flex-end;gap:6px}
 
 /* Size the visible board columns against the docked board, including its end gutter.
