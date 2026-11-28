@@ -89,3 +89,6 @@
 .rt-load-failure--section.rt-load-failure--compact {padding:8px;gap:6px}
 .rt-load-failure--section.rt-load-failure--compact > .rt-failure-art {width:56px}
 .rt-load-failure--section.rt-load-failure--compact > .rt-failure-copy {flex:none}
+#settingsPanel .rt-load-failure--compact > .rt-failure-retry--compact {
+  width:max-content;min-width:min(80px,100%);max-width:100%;
+}
