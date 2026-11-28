@@ -12,6 +12,7 @@ window.RunTeamsEmptyStates = (() => {
   const skill = `<rect x="23" y="13" width="44" height="38" rx="7" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-opacity=".75" stroke-width="2"/>
     <path d="m43 21 3.8 7.2 7.2 3.8-7.2 3.8L43 43l-3.8-7.2L32 32l7.2-3.8Z" fill="currentColor" opacity=".78"/>`;
   const art = {
+    get missingAsset() { return window.RunTeamsLoadFailure.artwork; },
     records: illustration(`
       <rect x="24" y="12" width="49" height="39" rx="6" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".76" stroke-width="2"/>
       <path d="M24 22h49" stroke="currentColor" stroke-opacity=".34" stroke-width="2"/>
@@ -94,6 +95,7 @@ window.RunTeamsEmptyStates = (() => {
   </svg>`;
 
   const titles = {
+    missingAsset: "未找到此资产",
     railEmployees: "还没有员工",
     trash: "垃圾箱是空的",
     archive: "文件包里没有文件",

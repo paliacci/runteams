@@ -465,7 +465,7 @@
   if(!entry){
    const readError=localError||cloudError||Object.values(directory?.errors||{}).find(item=>item?.error)?.error;
    if(readError||!directory||scope!==token())throw Error(readError||'员工目录尚未载入。');
-   throw Object.assign(Error('这名员工不在当前工作区中。'),{code:'employee_page_missing'});
+   throw Object.assign(Error('找不到这位员工'),{code:'employee_page_missing'});
   }
   await activate(entry.key,{fromPage:true,savedHome});
  }

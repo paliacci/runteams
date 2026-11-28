@@ -24,7 +24,7 @@
   if(!catalogEntry(ref))await readCatalog();
   if(!ticket())return;
   const path=pageRoute(ref);
-  if(!path)throw Error('这个智能体团队不在当前工作区中。');
+  if(!path)throw Error('找不到这个智能体团队');
   await openFromLink(path);
  }
  const sameScope=s=>s?.scope===scope();
@@ -241,7 +241,7 @@
   try{
    const [{entry,data}]=await Promise.all([loadRoute(value.pageId,version),RunTeamsWorkState.ready?null:RunTeamsWorkState.connect()]);
    if(sequence!==own||!matches(s))return;
-   if(!entry){s.loading=false;s.error='这个智能体团队不在当前工作区中。';s.errorKey='pipelineBoard.missingPipeline';render();return;}
+   if(!entry){s.loading=false;s.error='找不到这个智能体团队';s.errorKey='pipelineBoard.missingPipeline';render();return;}
    s.routeEntry=entry;s.reference=entry.reference;s.name=data.name;s.requestedChat=value.session;
    const path='/pipelines/'+entry.page_id+(s.requestedChat?'/chats/'+s.requestedChat.id:'');
    await setAppUrl(path+(typeof location==='object'?location.search+location.hash:''),true);if(sequence!==own||!matches(s))return;
@@ -492,7 +492,7 @@
  function board(){
   const s=current();if(!s)return '';
   if(s.loading)return RunTeamsSkeletons.pipelineBoard();
-  if(!s.data&&s.errorKey==='pipelineBoard.missingPipeline')return `<main class="home-workspace">${RunTeamsEmptyStates.markup('globalSearch',{title:s.error,titleKey:s.errorKey})}</main>`;
+  if(!s.data&&s.errorKey==='pipelineBoard.missingPipeline')return `<main class="home-workspace">${RunTeamsEmptyStates.markup('missingAsset',{title:s.error,titleKey:s.errorKey})}</main>`;
   if(!s.data)return `<main class="home-workspace">${RunTeamsLoadFailure.markup({variant:'local',title:s.errorKey?s.error:"无法读取智能体团队",titleKey:s.errorKey||'pipelineBoard.readFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:s.error,retry:'applyAppRoute()'})}</main>`;
   captureComposer(s);
   const columns=RunTeamsSourcePipelinePanels.columns(s);
