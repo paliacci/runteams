@@ -1142,8 +1142,9 @@ function previewChatImageAttachment(button){
   const host=openChildDialog({className:'conversation-image-preview',title,
     attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"`,
     closeLabelKey:'workRecordDetail.closePreview',manageFocus:true,
-    body:'<p role="alert" hidden data-app-i18n="workRecordDetail.fileFailed">无法读取文件</p>'});
-  const image=document.createElement('img'),error=host.querySelector('[role="alert"]');
+    body:'<div data-image-read-failure hidden>'+RunTeamsLoadFailure.markup({variant:'section',
+      title:'无法读取文件',titleKey:'workRecordDetail.fileFailed'})+'</div>'});
+  const image=document.createElement('img'),error=host.querySelector('[data-image-read-failure]');
   image.alt=source.alt;
   image.addEventListener('error',()=>{image.hidden=true;error.hidden=false;},{once:true});
   host.querySelector('.conversation-image-preview .mb').prepend(image);

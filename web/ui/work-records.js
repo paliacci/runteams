@@ -191,7 +191,7 @@
   selection.employeeTask=true;selection.taskScope??=independentTaskScope();
   const work=selection.workflow,title=work?.task?.title||selection.recordTitle||text('untitled','未命名工作');
   const back=selection.returnTo?.overviewReturn?.overviewOrigin?.key?RunTeamsAssetOverview.backMarkup(selection):selection.returnTo?.type==='core-results'?`<button type="button" class="run-back" aria-label="${esc(text('backToList','返回工作记录'))}" onclick="RunTeamsWorkRecords.returnFromOrigin()">${ICON('back')}</button>`:'';
-  const failure=selection.error?RunTeamsLoadFailure.markup({variant:'local',title:'无法读取任务',titleKey:'pipelineWork.failed',
+  const failure=selection.error?RunTeamsLoadFailure.markup({variant:work?'local':'section',title:'无法读取任务',titleKey:'pipelineWork.failed',
    labelKey:'employeeHistory.retry',busyLabelKey:'pipelineWork.loading',error:selection.error,retry:'RunTeamsWorkRecords.refreshEmployeeTask()'}):'';
   if(selection.loading||!work)return taskDetailMarkup({selection,title,back,body:selection.loading?RunTeamsSkeletons.region('task-detail',undefined,'pipelineWork.loading'):failure});
   const runs=(work.employee_runs||[]).slice().sort((a,b)=>Number(b.id)-Number(a.id)),latest=runs[0];
@@ -764,7 +764,7 @@
   if(state?.status==='error'){
    const title=state.doc?'无法读取最新汇报':'无法读取汇报';
    const titleKey=state.doc?'workRecordDetail.reportRefreshFailed':'workRecordDetail.reportFailed';
-   notice=RunTeamsLoadFailure.markup({variant:'local',title,titleKey,note:state.doc?'这里显示的是上次载入的汇报。':'',noteKey:state.doc?'workRecordDetail.cachedReport':undefined,labelKey:'employeeHistory.retry',busyLabelKey,retry,focusFallback:'.context-results-drawer .work-record-report-open'});
+   notice=RunTeamsLoadFailure.markup({variant:state.doc?'local':'section',title,titleKey,note:state.doc?'这里显示的是上次载入的汇报。':'',noteKey:state.doc?'workRecordDetail.cachedReport':undefined,labelKey:'employeeHistory.retry',busyLabelKey,retry,focusFallback:'.context-results-drawer .work-record-report-open'});
   }else if(state.status==='loading'){
    notice=`<span class="sr-only" role="status" data-app-i18n="${busyLabelKey}">${busyLabel}</span>`;
   }

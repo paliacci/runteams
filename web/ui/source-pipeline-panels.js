@@ -56,7 +56,7 @@ async function refreshCommitted(s){
 }
 function focusAfterSettingsAction(s,focused){
  if(!focused||!owned(s)||document.activeElement!==document.body)return;
- const recovery=document.querySelector('.source-pipeline-settings-drawer [data-pipeline-recovery]:not(:disabled)');
+ const recovery=document.querySelector('.source-pipeline-settings-drawer [data-read-retry="RunTeamsSourcePipelinePanels.retryCommittedRefresh()"]:not(:disabled), .source-pipeline-settings-drawer [data-pipeline-recovery]:not(:disabled)');
  if(recovery){recovery.focus({preventScroll:true});return;}
  requestAnimationFrame(()=>{
   if(!owned(s)||document.activeElement!==document.body)return;
@@ -273,10 +273,11 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
  if(p.conflict)body+='<div class="configuration-conflict" role="alert" data-app-i18n="pipelineEditor.conflict">源码已在其他位置更新，你的输入已保留。取消本次修改后可读取最新定义。</div>';
  if(p.commitRefresh&&!p.saving){
   const key=p.commitRefresh==='restore'?'pipelineSettings.restoredRefreshFailed':'pipelineEditor.savedRefreshFailed';
-  body+=`<p class="field-error" role="alert" data-app-i18n="${key}">${esc(RunTeamsLocale.t(key))}</p>`;
+  body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:RunTeamsLocale.t(key),titleKey:key,
+   retry:'RunTeamsSourcePipelinePanels.retryCommittedRefresh()',label:'重新加载智能体团队',labelKey:'pipelineSettings.retryRefresh'});
  }
  else if(/^(pipelineEditor|pipelineSettings|employeeHistory)\./.test(p.error))body+=`<p class="field-error" role="alert" data-app-i18n="${esc(p.error)}">${esc(RunTeamsLocale.t(p.error))}</p>`;
- else if(p.error)body+=RunTeamsLoadFailure.markup({variant:'local',title:'无法读取智能体团队设置',titleKey:'pipelineSettings.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineSettings.loading',error:p.error,retry:'RunTeamsSourcePipelinePanels.read()'});
+ else if(p.error)body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:'无法读取智能体团队设置',titleKey:'pipelineSettings.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineSettings.loading',error:p.error,retry:'RunTeamsSourcePipelinePanels.read()'});
  if(p.validationError)body+=`<p class="field-error" role="alert">${esc(p.validationError)}</p>`;
  body+=settingsActions(p);
  if(!positionKey){
@@ -325,7 +326,7 @@ function settingsActions(p){
    p.retry?['pipelineEditor.retrySave','重试原保存']:['pipelineEditor.checkSave','核对保存结果'];
   return `<div class="configuration-save configuration-save-inline">${restoring&&p.retry?'':`<span data-app-i18n="${statusKey}">${status}</span>`}<button class="btn" type="button" data-pipeline-recovery onclick="RunTeamsSourcePipelinePanels.receipt()" data-app-i18n="${actionKey}" aria-label="${action}" data-app-i18n-aria-label="${actionKey}">${action}</button></div>`;
  }
- if(p.commitRefresh)return '<div class="configuration-save configuration-save-inline"><button class="btn" type="button" data-pipeline-recovery onclick="RunTeamsSourcePipelinePanels.retryCommittedRefresh()" data-app-i18n="pipelineSettings.retryRefresh" aria-label="重新加载智能体团队" data-app-i18n-aria-label="pipelineSettings.retryRefresh">重新加载智能体团队</button></div>';
+ if(p.commitRefresh)return '';
  return p.draft&&(p.error||p.conflict)?`<div class="configuration-save configuration-save-inline"><button class="btn" type="button" onclick="RunTeamsSourcePipelinePanels.cancel()" data-app-i18n="employeeSettings.cancel">取消</button>${p.conflict?'':'<button class="btn" type="button" onclick="RunTeamsSourcePipelinePanels.save()" data-app-i18n="employeeHistory.retry">重试</button>'}</div>`:'';
 }
 function memberConfigurationEntry(s,e){
@@ -506,11 +507,12 @@ async function addStageMenu(trigger){
   if(routing){
    content=placementForm();
   }else if(!ready&&failed){
-   content='<p role="alert" data-app-i18n="pipelineBoard.readFailed">无法读取智能体团队。</p><button class="btn sm" type="button" data-stage-retry data-app-i18n="employeeHistory.retry">重试</button>';
+   content=RunTeamsLoadFailure.markup({variant:'section',title:'无法读取智能体团队',titleKey:'pipelineBoard.readFailed',
+    key:'pipeline-add-stage',retry:'void 0',busyLabelKey:'pipelineSettings.loading'});
   }else content=nodes?(ready?nodesMarkup():RunTeamsSkeletons.region('history',3,'pipelineBoard.loading')):rolesMarkup();
   menu.innerHTML=title+(routing?'':tabs)+`<div class="draft-picker-panel">${content}</div>`;
   const retry=menu.querySelector('[data-read-retry]');
-  if(retry)retry.onclick=load;
+  if(retry)retry.onclick=event=>RunTeamsLoadFailure.retry(retry,event,load);
   RunTeamsLocale.apply(menu);
   listResize.disconnect();
   scrollList=menu.querySelector('.draft-picker-list');
@@ -577,7 +579,6 @@ async function addStageMenu(trigger){
   actionButton=button;
   if(button.matches('[data-stage-save-retry]')&&active()&&!p.saving)return saveStage();
   if(button.matches('[data-stage-settings]')){close();return settings();}
-  if(button.matches('[data-stage-retry]'))return load();
   if(button.matches('[data-stage-team-member]')){close();return host().conversation(false,{draft:stageCopy('pipelineBoard.addTeamMemberDraft','我想给这个团队添加一名成员。')});}
   if(button.matches('[data-stage-back]')){routing=null;paint();menu.querySelector(nodes?'[name="stageName"]':'[data-stage-search]')?.focus({preventScroll:true});return;}
   if(button.dataset.stageTab){
@@ -1859,7 +1860,7 @@ function workContent(selection,w,definition,names,interaction,workActions,status
 function workDrawer(selection){const s=current(),w=selection.workflow;let body='',interaction='',workActions='',statusAction='',labelChoicesWithSummary=false;
  const statusEvent=w&&workStatusEvent(w);
  const currentExecution=w&&RunTeamsWorkRecords.currentExecutionOutsideHistory(w);
- if(selection.loading)body=RunTeamsSkeletons.region('task-detail',undefined,'pipelineWork.loading');else if(selection.error)body=RunTeamsLoadFailure.markup({variant:'local',title:'无法读取任务',titleKey:'pipelineWork.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineWork.loading',error:selection.error,retry:`RunTeamsSourcePipelines.openWork(${selection.workflowId})`});else if(w){
+ if(selection.loading)body=RunTeamsSkeletons.region('task-detail',undefined,'pipelineWork.loading');else if(selection.error)body=RunTeamsLoadFailure.markup({variant:w?'local':'section',title:'无法读取任务',titleKey:'pipelineWork.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineWork.loading',error:selection.error,retry:`RunTeamsSourcePipelines.openWork(${selection.workflowId})`});else if(w){
   workAuthorizationContext(w.snapshot_json?.employee_run_id??null);
   const frozen=w.snapshot_json||{},wait=frozen.pipeline_waiting||{},definition=frozen.pipeline_work?.asset?.pipeline||s.data.pipeline,names=new Map([...definition.positions,...definition.states].map(p=>[p.key,p.name])),f=flowState(s,w.id);
   const topics=topicApprovalChoices(w);

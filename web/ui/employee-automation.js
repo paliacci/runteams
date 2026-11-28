@@ -121,7 +121,7 @@
  function templateContent(s){
   if(!s.templates?.length&&!s.templateReadError)return '';
   const disabled=s.templateReadError||s.loading||s.busy||s.error||s.unavailable||!!pending(s);
-  const failure=s.templateReadError?RunTeamsLoadFailure.markup({variant:'local',title:'无法载入资产模板',
+  const failure=s.templateReadError?RunTeamsLoadFailure.markup({variant:'section',title:'无法载入资产模板',
    titleKey:'scheduledAutomation.templatesFailed',labelKey:'employeeHistory.retry',retry:'RunTeamsEmployeeAutomation.refresh()'}):'';
   return `<div class="employee-automation-templates"><h4>${copy('scheduledAutomation.assetTemplates','资产模板')}</h4>
    ${failure}<div class="employee-automation-list">${(s.templates||[]).map((item,index)=>`<div class="employee-automation-template">
@@ -260,7 +260,7 @@
   let content=list;
   if(s.error&&!s.loading){
    const noteKey=s.hasRead?(list?'scheduledAutomation.cached':'scheduledAutomation.cachedEmpty'):undefined;
-   content=RunTeamsLoadFailure.markup({variant:'local',title:'无法载入自动化',titleKey:'automationList.readFailed',note:noteKey?(list?'正在显示上次载入的计划。':'上次载入时还没有计划。'):'',noteKey,labelKey:'employeeHistory.retry',busyLabelKey:'automationList.loading',retry:'RunTeamsEmployeeAutomation.refresh()'})+list;
+   content=RunTeamsLoadFailure.markup({variant:s.hasRead?'local':'section',title:'无法载入自动化',titleKey:'automationList.readFailed',note:noteKey?(list?'正在显示上次载入的计划。':'上次载入时还没有计划。'):'',noteKey,labelKey:'employeeHistory.retry',busyLabelKey:'automationList.loading',retry:'RunTeamsEmployeeAutomation.refresh()'})+list;
   }else if(s.unavailable)content=RunTeamsEmptyStates.markup('automations',{
    title:'暂时无法设置自动化',titleKey:'scheduledAutomation.unavailable'
   })+list;
@@ -351,7 +351,12 @@
   const runs=item.runs||[];
   const workflows=owner.pipeline?owner.owner.data?.workflows:[];
   const completedWork=new Set((workflows||[]).filter(work=>work.state==='completed').map(work=>work.id));
-  const notice=owner.error?`<p role="status">${runs.length?copy('scheduledAutomation.cachedHistory','无法载入最新记录。正在显示上次载入的记录。'):copy('scheduledAutomation.historyFailed','无法载入运行记录。关闭后可重新打开。')}</p>`:'';
+  const notice=owner.error?RunTeamsLoadFailure.markup({
+   variant:runs.length?'local':'section',
+   title:runs.length?'无法载入最新记录。正在显示上次载入的记录。':'无法载入运行记录。',
+   titleKey:runs.length?'scheduledAutomation.cachedHistory':'scheduledAutomation.historyFailed',
+   retry:`RunTeamsEmployeeAutomation.records(${Number(id)})`
+  }):'';
   const list=runs.length?`<div class="employee-automation-records">${runs.map(r=>`<div>
    <b>${copy(...runState(r))}</b>
    <span>${r.scheduled_for?.startsWith('manual:')?copy('scheduledAutomation.manual','手动运行'):automationRunTimeMarkup(r.scheduled_for)}</span>
@@ -518,7 +523,7 @@
 
  function pipelineInputs(f){
   if(f.inputLoading)return RunTeamsSkeletons.region('parameters',undefined,'scheduledAutomation.loadingInputs');
-  if(f.inputError)return RunTeamsLoadFailure.markup({variant:'local',title:'无法读取任务信息',titleKey:'scheduledAutomation.inputsFailed',labelKey:'employeeHistory.retry',busyLabelKey:'scheduledAutomation.loadingInputs',retry:'RunTeamsEmployeeAutomation.startChanged(true,true)'});
+  if(f.inputError)return RunTeamsLoadFailure.markup({variant:'section',title:'无法读取任务信息',titleKey:'scheduledAutomation.inputsFailed',labelKey:'employeeHistory.retry',busyLabelKey:'scheduledAutomation.loadingInputs',retry:'RunTeamsEmployeeAutomation.startChanged(true,true)'});
   return coreTaskParameterFields(coreWorkflowFrozenParameters(f.inputContract),f.parameterDrafts[f.position]||{},'pipeline_schedule')||`<p class="help">${copy('scheduledAutomation.noInputs','这项工作无需其他任务信息。')}</p>`;
  }
  async function startChanged(initial=false,focusAfterRead=false){

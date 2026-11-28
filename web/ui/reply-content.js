@@ -96,14 +96,16 @@ window.RunTeamsReplyContent=(()=>{
    for(const node of slots){
     if(!node.isConnected)continue;
     const record=[...records.values()].find(r=>r.token===node.dataset.replyView);
-    node.innerHTML=`<p role="alert" data-app-i18n="replyContent.loadFailed">${copy('replyContent.loadFailed','暂时无法显示此内容。')}</p><button type="button" data-reply-retry data-app-i18n="general.retry">${copy('general.retry','重试')}</button>`+
+    node.innerHTML=RunTeamsLoadFailure.markup({variant:'section',title:'暂时无法显示此内容。',
+     titleKey:'replyContent.loadFailed',key:'reply-view:'+node.dataset.replyView,
+     retry:'RunTeamsReplyContent.scan([this.closest("[data-reply-view]")])'})+
      (record?`<details><summary data-app-i18n="replyContent.viewData">${copy('replyContent.viewData','查看数据')}</summary><pre translate="no">${safe(plainText('```runteams-view\n'+record.signature+'\n```'))}</pre></details>`:'');
     delete node.dataset.replyLoading;
    }
   }
  }
  if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined'){
-  const start=()=>{new MutationObserver(changes=>{if(changes.some(c=>[...c.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('[data-reply-view]')||n.querySelector?.('[data-reply-view]')))))queue();}).observe(document.body,{childList:true,subtree:true});document.addEventListener('click',event=>{if(event.target.closest('[data-reply-retry]'))queue();});};
+  const start=()=>{new MutationObserver(changes=>{if(changes.some(c=>[...c.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('[data-reply-view]')||n.querySelector?.('[data-reply-view]')))))queue();}).observe(document.body,{childList:true,subtree:true});};
   if(document.body)start();else document.addEventListener('DOMContentLoaded',start,{once:true});
  }
  return {markup,plainText,split,validate,scan,load,prepareHistory,mountReady};

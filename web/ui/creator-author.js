@@ -312,7 +312,9 @@ function historyList(rows,actionFor,disabled=false,{notesFor,currentRevision}={}
  }).join('');}
 function historyMarkup(s){
  if(!s.historyOpen)return '';
- const rows=historyRows(s),content=s.historyLoading?RunTeamsSkeletons.region('history',undefined,'employeeHistory.loading'):s.historyError?`<p role="alert" data-app-i18n="employeeHistory.readFailed">无法读取历史版本。请重试。</p>${s.historyError==='历史版本暂时无法读取'?'':`<details><summary data-app-i18n="employeeHistory.errorDetails">查看错误详情</summary><p>${esc(s.historyError)}</p></details>`}<button type="button" class="btn sm" onclick="RunTeamsCreatorAuthor.retryHistory()" data-app-i18n="employeeHistory.retry">重试</button>`:historyList(rows,(item,index)=>canRestoreHistory(s,item)?`RunTeamsCreatorAuthor.confirmRestore(${index})`:'',busy(s));
+ const rows=historyRows(s),content=s.historyLoading?RunTeamsSkeletons.region('history',undefined,'employeeHistory.loading'):s.historyError?RunTeamsLoadFailure.markup({variant:'section',title:'无法读取历史版本',
+  titleKey:'employeeHistory.readFailed',retry:'RunTeamsCreatorAuthor.retryHistory()',
+  busyLabelKey:'employeeHistory.loading'}):historyList(rows,(item,index)=>canRestoreHistory(s,item)?`RunTeamsCreatorAuthor.confirmRestore(${index})`:'',busy(s));
  return `<section id="creator_history_popover" class="creator-history-popover" role="dialog" aria-label="历史版本" data-app-i18n-aria-label="employeeHistory.title"><div class="creator-history-title" data-app-i18n="employeeHistory.title">历史版本</div><div class="creator-history-list">${content||'<p class="creator-asset-note" data-app-i18n="employeeHistory.empty">暂无历史版本。</p>'}</div></section>`;
 }
 function retryHistory(){const s=current();if(s){s.historyOpen=false;return history();}}
@@ -492,12 +494,15 @@ function drawer(){
  const header={toolbar:RunTeamsEmployeeDrawerHeader.markup('settings')+historyMarkup(s),intro:''};
  const tree=skillsResourceTreeMarkup(s.files,s,'creator',s.session);
  const known=!!s.treeSource&&s.treeSource===s.localDraft?.id;
- const recovery=s.error?`<p role="alert"><span data-app-i18n="employeeResource.resourcesUnavailable">无法读取资源。</span> <button type="button" class="btn sm" onclick="RunTeamsCreatorAuthor.sync()" data-app-i18n="employeeHistory.retry">重试</button></p><details><summary data-app-i18n="employeeHistory.errorDetails">查看错误详情</summary><p>${esc(s.error)}</p></details>`:'';
+ const recovery=s.error?RunTeamsLoadFailure.markup({variant:known?'local':'section',
+  title:'无法读取资源',titleKey:'employeeResource.resourcesUnavailable',retry:'RunTeamsCreatorAuthor.sync()'}):'';
  let preview='';
  if(s.settingsEntry&&!s.activeFile)preview=RunTeamsEmployeeConfiguration.embeddedSettings();
  else if(s.file){const path=s.activeFile,file=s.file;preview='<div id="creator_asset_preview"></div>';requestAnimationFrame(()=>mount(s,path,file));}
  else preview=s.fileError?'':s.error?'':s.activeFile||s.loading?RunTeamsSkeletons.region('creator-file',undefined,'employeeResource.loadingFile'):'<p class="creator-asset-note" data-app-i18n="employeeResource.chooseFile">选择文件以查看内容。</p>';
- if(s.activeFile&&s.fileError)preview=`<p role="alert"><span data-app-i18n="employeeResource.fileUnavailable">无法读取文件。</span> <button type="button" class="btn sm" onclick="RunTeamsCreatorAuthor.select(${esc(JSON.stringify(s.activeFile))})" data-app-i18n="employeeHistory.retry">重试</button></p><details><summary data-app-i18n="employeeHistory.errorDetails">查看错误详情</summary><p>${esc(s.fileError)}</p></details>`+preview;
+ if(s.activeFile&&s.fileError)preview=RunTeamsLoadFailure.markup({variant:s.file?'local':'section',
+  title:'无法读取文件',titleKey:'employeeResource.fileUnavailable',
+  retry:'RunTeamsCreatorAuthor.select('+JSON.stringify(s.activeFile)+')'})+preview;
  const body=`<div class="creator-asset-tree skills-resource-files">${recovery}${known?(tree||'<p class="creator-asset-note" data-app-i18n="employeeResource.noFiles">此作品没有文件。</p>'):s.loading?RunTeamsSkeletons.region('creator-files',undefined,'employeeResource.loadingFiles'):''}</div><div class="creator-asset-file">${preview}</div>`;
  return detailDrawerShell({className:'creator-author-drawer creator-resources-drawer',header,body,bodyClass:'creator-author-body',attrs:'aria-label="资源" data-app-i18n-aria-label="employeeSettings.resources"'});
 }

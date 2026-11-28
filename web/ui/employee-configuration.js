@@ -113,9 +113,9 @@ function applyRead(s,value){
   if(draft&&s.data&&(value.revision!==s.data.revision||value.definition_sha256!==s.data.definition_sha256)){s.conflict=value;s.notice=message('changed','配置已更新。你的修改仍在。');}
   else{accept(s,value);if(draft){s.draft=draft;s.bindings=bindings;}s.notice='';}
 }
-async function read(s=active){if(s?.credentialQueue)await s.credentialQueue;if(!owned(s)||s.loading)return;s.loading=true;s.error='';paint(s);
+async function read(s=active){if(s?.credentialQueue)await s.credentialQueue;if(!owned(s)||s.loading)return;s.loading=true;s.error='';s.readFailure=false;paint(s);
  try{const value=await request(s);if(!owned(s))return;applyRead(s,value);}
- catch(error){if(owned(s))s.error=error.uiMessage||error.message;}
+ catch(error){if(owned(s)){s.error=error.uiMessage||error.message;s.readFailure=s.error;}}
  finally{if(owned(s)){s.loading=false;paint(s);}}
 }
 async function open(value,{returnToChat=false}={}){
@@ -271,7 +271,11 @@ function fieldMarkup(s,field){
  const pending=s.resourcePending?.field===field.key;
  const selectionPending=binding&&resourceSelectionKey(binding)!==resourceSelectionKey(s.data.bindings?.[field.key]);
  const resourceError=s.resourceOpen===field.key&&s.resourceReadError;
- const retry=resourceError?'<p role="alert">'+messageMarkup(resourceError)+'</p><button type="button" class="btn sm" data-resource-retry="'+esc(field.key)+'" data-app-i18n="employeeHistory.retry">重试</button>':'';
+ const retry=resourceError?RunTeamsLoadFailure.markup({variant:'section',compact:true,
+  title:typeof resourceError==='string'?resourceError:resourceError.fallback,
+  titleKey:resourceError.key?'employeeSettings.'+resourceError.key:undefined,
+  key:'configuration-resource:'+field.key,
+  retry:'RunTeamsEmployeeConfiguration.retryResource(this,'+JSON.stringify(field.key)+')'}):'';
  const pickerActions=retry||(collection?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingCollections','正在读取数据集合…'))+'</p>':(!choices.length?'<p>'+messageMarkup(message('noMatchingCollections','没有匹配的数据集合。你可以新建一个。'))+'</p>':'')+'<label for="'+esc(collectionId(s,field.key))+'">'+messageMarkup(message('newCollectionName','集合名称'))+'</label><input class="inp" id="'+esc(collectionId(s,field.key))+'" data-collection-name="'+esc(field.key)+'" maxlength="80" value="'+esc(pending?s.resourcePending.name:s.collectionNames?.[field.key]||field.label)+'" '+(pending?'disabled':'')+'><button type="button" class="btn sm" data-collection-create="'+esc(field.key)+'" '+(locked?'disabled':'')+'>'+(pending?messageMarkup(message('checkCollection','核对创建结果')):messageMarkup(message('createCollection','新建并选择')))+'</button>'):resourceInput?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingResources','正在读取资料…'))+'</p>':!choices.length?'<p>'+ (documentInput?messageMarkup(message('noDocuments','没有可选文档。请先在「文档」中保存资料。')):messageMarkup(message('noCollections','没有可选的数据集合。')))+'</p>':''):'');
  const f={...field,...(s.entry.pipeline_own?{pipelinePicker:true}:{}),disabled:locked,options:supported?options:field.options,
   ...(supported?{resourceAccess:collection?(field.binding.access==='read'?'view':'edit'):'copy',state:selectionPending?'pending':s.data.states[field.key]==='unavailable'?'expired':'',pickerOpen:(collection||resourceInput)&&(s.resourceOpen===field.key||pending),pickerActions}:{})};
@@ -498,7 +502,9 @@ function applicationAccountLabel(name){
 function applicationRows(s){
  const label=(key,fallback)=>messageMarkup(message(key,fallback));
  const state=bindingsState(s);
- if(state?.applicationReadFailed&&!state.applications?.length)return '<button type="button" class="btn" data-employee-app-retry data-app-i18n="employeeHistory.retry">重试</button>';
+ if(state?.applicationReadFailed&&!state.applications?.length)return RunTeamsLoadFailure.markup({variant:'section',compact:true,
+  title:'暂时无法读取列表',titleKey:'employeeSettings.appsReadFailed',
+  retry:'RunTeamsEmployeeConfiguration.retryApplications(this)'});
  if(!state?.applications){
   return RunTeamsSkeletons.region('detail',1,'employeeSettings.loading');
  }
@@ -638,8 +644,10 @@ function openApplicationPicker(s,initialTab='apps'){
    }catch(error){
     if(!owns())return;
     failed=true;
-    loadStatus('<div class="employee-app-picker-empty"><strong>'+label('appsReadFailed','暂时无法读取列表')+'</strong><p>'+esc(error.message)+'</p>'+
-     '<button type="button" class="btn" data-app-retry>'+label('reload','重新读取')+'</button></div>',true);
+    loadStatus(RunTeamsLoadFailure.markup({variant:'section',title:'暂时无法读取列表',
+     titleKey:'employeeSettings.appsReadFailed',key:'employee-app-picker',retry:'void 0'}),true);
+    const retry=status.querySelector('[data-read-retry]');
+    if(retry)retry.onclick=event=>RunTeamsLoadFailure.retry(retry,event,()=>load(more));
    }finally{
     if(owns()){
      busy=false;
@@ -699,7 +707,7 @@ function openApplicationPicker(s,initialTab='apps'){
    const actions=[...results.querySelectorAll('[data-choice]')];
    const next=actions.find(item=>action.compareDocumentPosition(item)&Node.DOCUMENT_POSITION_FOLLOWING);
    (next||actions.at(-1)||list).focus({preventScroll:true});
-  }else if(button.hasAttribute('data-app-retry'))load(Boolean(cursor));
+  }
   else if(button.hasAttribute('data-app-clear')){search.value='';reset();search.focus();}
   else if(button.hasAttribute('data-composio-setup')){
    closeChildDialog();openSettingsPage('tools');
@@ -822,7 +830,6 @@ function connectEmployeeComposio(s,row,reconnect,context=null){
 }
 function applicationAction(s,button){
  if(!hasApplications(s))return;
- if(button.hasAttribute('data-employee-app-retry'))return loadApplicationBindings(s,bindingsState(s));
  if(button.hasAttribute('data-employee-app-add'))return openApplicationPicker(s);
  const id=button.dataset.employeeAppMenu??button.dataset.employeeAppConnect;
  const row=listedApplications(s).find(item=>applicationId(item)===id);
@@ -851,7 +858,11 @@ function formParts(s,groupOwner=null){
  }
  if(s.error){
   const reload=s.pending||s.error.key==='reopenSettings'?'':' <button type="button" class="textbutton" data-config-read data-app-i18n="employeeSettings.reload">重新读取</button>';
-  content+='<div class="configuration-error" role="alert">'+messageMarkup(s.error)+reload+'</div>';
+  content+=s.readFailure===s.error?RunTeamsLoadFailure.markup({variant:s.data?'local':'section',
+   title:typeof s.error==='string'?s.error:s.error.fallback,
+   titleKey:s.error.key?'employeeSettings.'+s.error.key:undefined,
+   key:'configuration-read:'+s.entry.key,retry:reload?'RunTeamsEmployeeConfiguration.retryRead(this)':undefined
+  }):'<div class="configuration-error" role="alert">'+messageMarkup(s.error)+reload+'</div>';
  }
  if(s.errors?._form)content+='<p class="configuration-error" role="alert">'+fieldErrorMarkup(s.errors._form)+'</p>';
  if(s.notice)content+='<p class="configuration-notice" role="status" tabindex="-1">'+messageMarkup(s.notice)+'</p>';
@@ -919,7 +930,7 @@ async function configurationTransaction(s,receipt=false){
    persist(s);
    try{const latest=await request(s);if(!owned(s))return;
     if(latest?.revision<s.data.revision)throw Error('Stale configuration');accept(s,latest);
-   }catch{if(owned(s))s.error=message('savedReloadFailed','配置已保存。当前显示已确认的版本。');}
+   }catch{if(owned(s)){s.error=message('savedReloadFailed','配置已保存。当前显示已确认的版本。');s.readFailure=s.error;}}
   }
  },{receipt});
 }
@@ -1059,7 +1070,7 @@ async function pickResource(s,key,retry=false){if(!s||s.saving||s.resourceBusy||
  const focusPicker=()=>{
   if(!restoreFocus||document.activeElement!==document.body||!displayed(s))return;
   const row=[...(formFor(s)?.querySelectorAll('.resource-field')||[])].find(node=>node.dataset.field===key);
-  (row?.querySelector('[data-resource-retry]')||row?.querySelector('[data-expand], [data-reconnect]'))?.focus({preventScroll:true});
+  (row?.querySelector('[data-read-retry]')||row?.querySelector('[data-expand], [data-reconnect]'))?.focus({preventScroll:true});
  };
  if(s.resourceOpen===key&&!retry){s.resourceOpen=null;paint(s);focusPicker();return;}
  s.resourceOpen=key;s.resourceBusy=true;s.resourceReadError=null;s.error='';paint(s);
@@ -1115,9 +1126,8 @@ document.addEventListener('scroll',event=>{if(event.target?.matches?.('.employee
 document.addEventListener('click',event=>{const s=current(event.target),button=event.target.closest('button');
  if(s&&button?.matches('[data-location-pick]')){void editLocation(s,button);return;}
  if(!s||!button||!button.closest('.employee-configuration-drawer,[data-signing-configuration]'))return;
- if(button.matches('[data-employee-app-retry],[data-employee-app-add],[data-employee-app-connect],[data-employee-app-menu]'))return applicationAction(s,button);
+ if(button.matches('[data-employee-app-add],[data-employee-app-connect],[data-employee-app-menu]'))return applicationAction(s,button);
  if(button.dataset.expand||button.dataset.reconnect)void pick(s,button.dataset.expand||button.dataset.reconnect);
- if(button.dataset.resourceRetry)void pickResource(s,button.dataset.resourceRetry,true);
  if(button.dataset.collectionCreate)void createCollection(s,button.dataset.collectionCreate);
  if(button.dataset.connect)chooseConnection(s,button.dataset.connect);
  if(button.dataset.credentialFile)credentialInput(s,button.dataset.credentialFile)?.click();
@@ -1401,5 +1411,9 @@ async function showOnboarding(panel){
  paint();
 }
 
-window.RunTeamsEmployeeConfiguration={showOnboarding,prepareApplications,workTarget,open,openConversation,mountInline,mountGroup,groupParts,toggleSection,embeddedSettings,inlineParts,holdInlineInput,restore,required,current,drawer,decorateHeader,capture,leave,close,closeState,read,save,receipt,resources};
+window.RunTeamsEmployeeConfiguration={
+ retryRead:button=>read(current(button)),
+ retryResource:(button,key)=>pickResource(current(button),key,true),
+ retryApplications:button=>{const s=current(button);return s&&loadApplicationBindings(s,bindingsState(s));},
+ showOnboarding,prepareApplications,workTarget,open,openConversation,mountInline,mountGroup,groupParts,toggleSection,embeddedSettings,inlineParts,holdInlineInput,restore,required,current,drawer,decorateHeader,capture,leave,close,closeState,read,save,receipt,resources};
 })();

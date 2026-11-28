@@ -1,6 +1,7 @@
 /* Desktop UI catalog · Simplified Chinese. */
 globalThis.RUNTEAMS_LOCALES = {
  'zh-CN': {
+  "workItem.readFailed": "无法读取问题列表",
   "workItem.listLabel": "问题列表",
   "workItem.documentLabel": "Bug 列表",
   "workItem.openCount": "{count} 项待处理",
@@ -334,6 +335,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "assetKnowledge.empty": "暂无资料",
   "assetKnowledge.directChatRequired": "请从员工页面打开直属对话，查看或导入知识库资料。",
   "assetKnowledge.loading": "正在读取资料…",
+  "assetKnowledge.readFailed": "暂时无法读取知识库",
   "assetKnowledge.reload": "重新读取",
   "assetKnowledge.worksheet": "工作表",
   "assetKnowledge.rowNumber": "行号",
@@ -1683,6 +1685,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "pipelineBoard.startWork": "开始工作",
   "pipelineBoard.workspace": "智能体团队工作区",
   "pipelineBoard.loading": "正在读取智能体团队…",
+  "pipelineBoard.cardReadFailed": "任务操作记录暂时无法读取。",
   "pipelineBoard.readFailed": "无法读取智能体团队",
   "pipelineBoard.displaySaveFailed": "无法保存看板显示设置。请重试。",
   "pipelineBoard.refreshFailed": "无法更新进度",
@@ -1810,7 +1813,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "scheduledAutomation.history": "运行记录",
   "scheduledAutomation.historyFor": "{name}的运行记录",
   "scheduledAutomation.cachedHistory": "无法载入最新记录。正在显示上次载入的记录。",
-  "scheduledAutomation.historyFailed": "无法载入运行记录。关闭后可重新打开。",
+  "scheduledAutomation.historyFailed": "无法载入运行记录。",
   "scheduledAutomation.manual": "手动运行",
   "scheduledAutomation.skippedByUser": "用户已跳过这一次定时。",
   "scheduledAutomation.skippedInTrash": "团队已在垃圾箱，本次未创建任务。",
@@ -3018,6 +3021,8 @@ globalThis.RUNTEAMS_LOCALES = {
   "settingsTools.inventoryFailed": "暂时无法读取工具清单。",
   "settingsTools.inventoryPartial": "部分来源暂时无法读取。请重新读取后再管理。",
   "settingsTools.channelsUnavailable": "部分模型渠道暂不可用。相关工具状态待确认。",
+  "settingsTools.mcpConnectionsReadFailed": "暂时无法读取连接",
+  "settingsTools.mcpToolsReadFailed": "暂时无法读取工具",
   "settingsTools.reload": "重新读取",
   "settingsTools.checkChannels": "检查模型渠道",
   "settingsTools.plugins": "插件",

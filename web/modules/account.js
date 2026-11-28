@@ -114,7 +114,10 @@ function settingsChannelContents(loading=false,idPrefix="settingsChannel"){
  const refreshing=S.channelSettingsRefreshing,cached=!!(cards&&S.channels?.length);
  const status=refreshing?`<div class="settings-preferences-loading" role="status">${cached?modelChannelText('listRefreshing','正在刷新渠道状态…'):modelChannelText('listLoading','正在读取渠道状态…')}</div>`:'';
  const failed=RunTeamsModelChannels.definitionError(S)||S.channelSettingsError;
- const failure=failed?`<div class="settings-inline-error" role="alert"><span>${cached?modelChannelText('listStale','无法刷新渠道状态，仍显示上次读取的信息。'):modelChannelText('listFailed','暂时无法读取渠道状态。')}</span><button type="button" class="btn" data-channel-list-retry data-app-i18n="modelChannel.reload" onclick="accountRefreshChannels(this)">重新读取</button></div>`:'';
+ const failure=failed?RunTeamsLoadFailure.markup({variant:cached?'local':'section',
+  title:cached?'无法刷新渠道状态，仍显示上次读取的信息。':'暂时无法读取渠道状态。',
+  titleKey:cached?'modelChannel.listStale':'modelChannel.listFailed',
+  label:'重新读取',labelKey:'modelChannel.reload',retry:'accountRefreshChannels(this)'}):'';
  if(cards)return cards+(status||failure);
  if(status||S.environmentLoading)return status||'<div class="settings-preferences-loading" role="status" data-app-i18n="modelChannel.listLoading">正在读取渠道状态…</div>';
  return failure||'<div class="empty" data-app-i18n="modelChannel.listEmpty">暂无可用的模型渠道</div>';
@@ -259,7 +262,7 @@ async function accountGeneralReload(button,checking=false){
  requestAnimationFrame(()=>{
   if(S.settingsTab!=='general'||context!==settingsContext()||document.activeElement!==document.body)return;
   const panel=document.getElementById('settingsPanel');
-  const target=panel?.querySelector('[data-general-account-reload]')||document.getElementById('settings_'+field);
+  const target=panel?.querySelector('[data-general-account-reload], [data-read-retry="accountGeneralReload(this)"]')||document.getElementById('settings_'+field);
   target?.focus({preventScroll:true});
  });
 }
@@ -267,7 +270,9 @@ function accountSettingsNotice(){
  const general=S.settingsTab==='general',notifications=S.settingsTab==='notifications',channels=S.settingsTab==='channels';
  if(!S.localLibrary&&!RunTeamsHost.session.ready(S))return RunTeamsHost.settings.notice()||'';
  if(channels){
-  if(S.settingsPreferencesState==='error')return `<div class="settings-inline-error" role="alert">${modelChannelText('defaultsReadFailed','暂时无法读取新对话默认设置。请重新加载后再修改。')}<button class="btn" data-app-i18n="modelChannel.reload" onclick="accountSettingsReadPreferences(true)">重新读取</button></div>`;
+  if(S.settingsPreferencesState==='error')return RunTeamsLoadFailure.markup({variant:'section',
+   title:'暂时无法读取新对话默认设置。请重新加载后再修改。',titleKey:'modelChannel.defaultsReadFailed',
+   labelKey:'modelChannel.reload',retry:'accountSettingsReadPreferences(true)'});
   if(S.settingsPreferenceError){
    const message=S.settingsPreferenceRetry?.readOnly?modelChannelText('defaultsSaveUnknown','暂时无法确认是否已保存。请重新加载，核对当前设置。'):modelChannelText('defaultsSaveFailed','未能保存。仍使用上次确认的设置，请重新加载后再修改。');
    return `<div class="settings-inline-error" role="alert">${message}<button class="btn" data-app-i18n="modelChannel.reload" onclick="accountSettingsRetrySave(true)">重新读取</button></div>`;
@@ -275,7 +280,10 @@ function accountSettingsNotice(){
   return '';
  }
  if(general){
-  if(S.settingsPreferencesState==='error')return '<div class="settings-inline-error" role="alert"><span><span data-app-i18n="general.accountReadFailed">账户设置暂时无法读取</span><br><span data-app-i18n="general.accountReadHint">请重新加载后，再修改发送方式和补充要求。</span></span><button class="btn" data-app-i18n="general.reload" data-general-account-reload onclick="accountGeneralReload(this)">重新加载</button></div>';
+  if(S.settingsPreferencesState==='error')return RunTeamsLoadFailure.markup({variant:'section',
+   title:'账户设置暂时无法读取',titleKey:'general.accountReadFailed',
+   note:'请重新加载后，再修改发送方式和补充要求。',noteKey:'general.accountReadHint',
+   labelKey:'general.reload',retry:'accountGeneralReload(this)'});
   if(S.settingsPreferenceError){
    const unknown=!!S.settingsPreferenceRetry?.readOnly;
    return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${unknown?'accountSaveUnknown':'accountSaveFailed'}">${unknown?'账户设置保存结果待确认。请重新加载，核对设置是否已更新。':'设置未能保存，仍使用上次确认的值。'}</span><button class="btn" data-app-i18n="general.${unknown?'reload':'retry'}" ${unknown?'data-general-account-reload onclick="accountGeneralReload(this,true)"':'onclick="accountSettingsRetrySave()"'}>${unknown?'重新加载':'重试'}</button></div>`;
@@ -283,14 +291,18 @@ function accountSettingsNotice(){
   return '';
  }
  if(notifications){
-  if(S.settingsPreferencesState==='error')return '<div class="settings-inline-error" role="alert"><span data-app-i18n="notifications.preferencesReadFailed">暂时无法读取提醒设置。请重新加载后再修改。</span><button class="btn" data-app-i18n="general.reload" onclick="accountSettingsReadPreferences(true)">重新加载</button></div>';
+  if(S.settingsPreferencesState==='error')return RunTeamsLoadFailure.markup({variant:'section',
+   title:'暂时无法读取提醒设置。请重新加载后再修改。',titleKey:'notifications.preferencesReadFailed',
+   labelKey:'general.reload',retry:'accountSettingsReadPreferences(true)'});
   if(S.settingsPreferenceError){
    const unknown=!!S.settingsPreferenceRetry?.readOnly;
    return `<div class="settings-inline-error" role="alert"><span data-app-i18n="notifications.${unknown?'preferencesSaveUnknown':'preferencesSaveFailed'}">${unknown?'请重新加载，确认提醒设置是否已保存。':'未能保存提醒设置。仍使用上次保存的设置。'}</span><button class="btn" data-app-i18n="general.${unknown?'reload':'retry'}" onclick="accountSettingsRetrySave()">${unknown?'重新加载':'重试'}</button></div>`;
   }
   return '';
  }
- if(S.settingsPreferencesState==='error')return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.preferencesReadFailed">设置暂时无法读取。请重新加载。</span><button class="btn" onclick="accountSettingsReadPreferences(true)" data-app-i18n="general.reload">重新加载</button></div>`;
+ if(S.settingsPreferencesState==='error')return RunTeamsLoadFailure.markup({variant:'section',
+  title:'设置暂时无法读取。请重新加载。',titleKey:'general.preferencesReadFailed',
+  labelKey:'general.reload',retry:'accountSettingsReadPreferences(true)'});
  if(S.settingsPreferenceError){const unknown=!!S.settingsPreferenceRetry?.readOnly,message=esc(S.settingsPreferenceError);return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${unknown?'preferencesSaveUnknown':'preferencesSaveFailed'}">${message}</span><button class="btn" onclick="accountSettingsRetrySave()" data-app-i18n="general.${unknown?'reload':'retry'}">${unknown?'重新加载':'重试'}</button></div>`;}
  if(S.settingsPreferencesState!=='ready')return '';
  // The disabled control communicates a pending save without moving the page.
@@ -546,8 +558,8 @@ function accountModelDefaults(){
  const selectable=RunTeamsModelChannels.hasSelectableModels(S),disabled=!accountSettingsEditable()||S.modelCatalogLoading||!S.modelCatalogReady||!!S.modelCatalogError&&!selectable;
  let notice='';
  if(S.modelCatalogError&&!selectable){
-  const message=modelChannelText('modelsFailed','暂时无法读取可用模型。请重新读取后再选择。');
-  notice=`<div class="settings-inline-error" role="alert">${message}<button class="btn" data-app-i18n="modelChannel.reload" onclick="refreshModelCatalog(true).catch(()=>{})">重新读取</button></div>`;
+  notice=RunTeamsLoadFailure.markup({variant:'section',title:'暂时无法读取可用模型。请重新读取后再选择。',
+   titleKey:'modelChannel.modelsFailed',labelKey:'modelChannel.reload',retry:'refreshModelCatalog(true).catch(()=>{})'});
  }else if(S.modelCatalogReady&&channels.length&&!items.length){
   notice='<div class="settings-inline-error" role="status"><span data-app-i18n="modelChannel.modelsEmpty">暂无可用模型。请检查渠道登录状态和模型权限。</span><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="accountRefreshChannels()">重新检测</button></div>';
  }
@@ -588,7 +600,8 @@ function accountToolsNotice(){
  if(loading)return env&&!(accountToolsKey()==='mcp_servers'&&accountToolsMcpDeferred(env))?`<div class="settings-tools-notice" role="status">${toolsCopy('inventoryRefreshing','正在刷新工具清单…')}</div>`:'';
  if(error||failed){
   const [key,copy]=error?(env?.[accountToolsKey()]?.length?['inventoryStale','清单未更新，仍显示上次读取的内容。']:['inventoryFailed','暂时无法读取工具清单。']):['inventoryPartial','部分来源暂时无法读取。请重新读取后再管理。'];
-  return `<div class="settings-tools-notice settings-inline-error" role="alert">${toolsCopy(key,copy)}<button type="button" class="btn" data-tools-list-retry${toolsAttrs('reload')} onclick="accountToolsReload(this)">重新读取</button></div>`;
+  return RunTeamsLoadFailure.markup({variant:env?.[accountToolsKey()]?.length?'local':'section',
+   title:copy,titleKey:'settingsTools.'+key,labelKey:'settingsTools.reload',retry:'accountToolsReload(this)'});
  }
  if(env?.channels?.some(channel=>!channel.ready))return `<div class="settings-tools-notice">${toolsCopy('channelsUnavailable','部分模型渠道暂不可用。相关工具状态待确认。')}<button class="btn"${toolsAttrs('checkChannels')} onclick="openSettingsPage(&quot;channels&quot;)">检查模型渠道</button></div>`;
  return '';
@@ -771,7 +784,8 @@ async function accountToolsLoadSkillMarkdown(token){
  const current=()=>detail.readSequence===sequence&&mutation===(S.channelMutationVersion||0)&&accountSettingsExtensionDialogCurrent(token)===detail&&S.settingsExtensions?.skills?.some(row=>accountSettingsExtensionIdentity(row)===detail.identity);
  const host=document.getElementById('settingsSkillMarkdown');if(!host)return;host.setAttribute('aria-busy','true');host.innerHTML=accountToolsMarkdownSkeleton();
  try{const payload=await installedPluginResourcePayload(item.channel_id,parent.id);if(!current())return;const prefix=String(item.plugin_id)+':',folder=String(item.id).startsWith(prefix)?String(item.id).slice(prefix.length):'',path=`/skills/${folder}/SKILL.md`;if(!folder||!Object.hasOwn(payload.files,path))throw Error('missing skill resource');const file=await payload.loadFile(path.slice(1));if(!current()||!host.isConnected)return;if(typeof file?.code!=='string')throw Error('not text');detail.markdown=file.code;const body=file.code.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,'');const template=document.createElement('template');template.innerHTML=renderMarkdown(body);template.content.querySelectorAll('img').forEach(image=>image.remove());template.content.querySelectorAll('a').forEach(link=>{const href=link.getAttribute('href')||'';if(/^https?:\/\//i.test(href)){link.target='_blank';link.rel='noopener noreferrer';}else{link.replaceWith(...link.childNodes);}});host.replaceChildren(template.content);}
- catch(error){if(current()&&host.isConnected)host.innerHTML=`<div class="tools-skill-unavailable" role="alert"><p>${toolsCopy('skillLoadFailed','暂时无法读取技能正文。')}</p><button class="btn"${toolsAttrs('reload')} onclick="accountToolsLoadSkillMarkdown(${token})">重新读取</button></div>`;}
+ catch(error){if(current()&&host.isConnected)host.innerHTML=RunTeamsLoadFailure.markup({variant:'section',title:'暂时无法读取技能正文。',
+  titleKey:'settingsTools.skillLoadFailed',labelKey:'settingsTools.reload',retry:`accountToolsLoadSkillMarkdown(${token})`});}
  finally{if(current()&&host.isConnected)host.setAttribute('aria-busy','false');}
 }
 function accountToolsSkillMenu(anchor,token){const detail=accountSettingsExtensionDialogCurrent(token);if(!detail)return;openMenu(anchor,[{label:'复制 Markdown',labelKey:'settingsTools.copyMarkdown',disabled:typeof detail.markdown!=='string',fn:()=>accountToolsCopyMarkdown(token)}],{variant:'settingsSelect'});const menu=document.getElementById('popmenu'),item=menu?.querySelector('[role="menuitemradio"]');item?.setAttribute('role','menuitem');item?.removeAttribute('aria-checked');menu?.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();closePop();}});}
@@ -799,7 +813,7 @@ async function accountToolsReload(button){
  await accountReadSettingsExtensions(true);
  if(focused&&context===settingsContext()&&S.settingsTab==='tools'&&document.activeElement===document.body){
   const panel=document.getElementById('settingsPanel');
-  (panel?.querySelector('[data-tools-list-retry]')||panel?.querySelector('#settingsToolsSearch'))?.focus({preventScroll:true});
+  (panel?.querySelector('[data-read-retry="accountToolsReload(this)"]')||panel?.querySelector('#settingsToolsSearch'))?.focus({preventScroll:true});
  }
 }
 async function accountReadSettingsExtensions(force=false){
@@ -1049,7 +1063,9 @@ function accountMcpTestPage(){
 }
 function accountMcpTestRows(state){
  if(state.loading)return `<p role="status" class="settings-footnote">${toolsCopy('loading','正在读取工具清单…')}</p>`;
- if(state.error)return `<div class="settings-tools-notice" role="alert">${esc(state.error)}<button type="button" class="btn" onclick="accountMcpTestLoad(accountToolsView().mcpTests)">${toolsCopy('reload','重新读取')}</button></div>`;
+ if(state.error)return RunTeamsLoadFailure.markup({variant:'section',title:'暂时无法读取连接',
+  titleKey:'settingsTools.mcpConnectionsReadFailed',labelKey:'settingsTools.reload',
+  retry:'accountMcpTestLoad(accountToolsView().mcpTests)'});
  return state.connections.map((row,index)=>{
   if(row.kind==='composio')return `<section class="settings-mcp-connection"><div class="settings-tool-row"><div class="settings-tool-identity"><span class="settings-tool-icon" aria-hidden="true">${ICON('plug')}</span><div class="settings-tool-copy"><h3 class="settings-tool-name">Composio</h3><span class="settings-tool-description">${toolsCopy('composioDescription','浏览应用、连接账号并测试功能')}</span></div></div><div class="settings-tool-actions"><button type="button" class="btn" onclick="accountComposioOpen()">${toolsCopy('composioBrowse','浏览应用')}</button></div></div></section>`;
   const label=row.kind==='sample'?toolsCopy('mcpLocalSample','本机示例 · 无需账号'):row.kind==='preset'?toolsCopy('mcpPreset','官方预置'):esc(row.url);
@@ -1059,7 +1075,8 @@ function accountMcpTestRows(state){
 }
 function accountMcpTestDetails(row,index){
  if(row.loading)return `<p class="settings-footnote" role="status">${toolsCopy('mcpReading','正在读取工具…')}</p>`;
- if(row.error)return `<div class="settings-tools-notice" role="alert">${esc(row.error)}<button type="button" class="btn" onclick="accountMcpTestInspect(${index})">${toolsCopy('reload','重新读取')}</button></div>`;
+ if(row.error)return RunTeamsLoadFailure.markup({variant:'section',title:'暂时无法读取工具',
+  titleKey:'settingsTools.mcpToolsReadFailed',labelKey:'settingsTools.reload',retry:`accountMcpTestInspect(${index})`});
  if(!row.tools?.length)return `<p class="settings-footnote">${toolsCopy('mcpNoTools','此连接没有开放工具。')}</p>`;
  return `<div class="settings-mcp-tools">${row.tools.map((tool,i)=>`<div class="settings-mcp-tool"><div class="settings-mcp-tool-heading"><div><strong>${esc(tool.title||tool.name)}</strong>${tool.description?`<p>${esc(tool.description)}</p>`:''}</div><button type="button" class="btn" aria-expanded="false" aria-controls="settingsMcpArgs_${index}_${i}" onclick="accountMcpTestArguments(this,${index},${i})">${toolsCopy('mcpTest','测试')}</button></div><div class="settings-mcp-arguments" id="settingsMcpArgs_${index}_${i}" hidden></div></div>`).join('')}</div>`;
 }

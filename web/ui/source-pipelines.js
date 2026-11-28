@@ -162,8 +162,10 @@
   if(!error)return '';
   const key=!count?'catalogUnavailable':error==='incomplete'?'catalogIncomplete':'catalogRefreshFailed';
   const copy=!count?'无法读取智能体团队。':error==='incomplete'?'部分智能体团队无法读取。':'无法更新智能体团队列表。';
-  const retry=RunTeamsLoadFailure.button({key:'sidebar-pipeline-catalog',variant:'local',compact:true,labelKey:'globalSearch.retry',busyLabelKey:'globalSearch.pipelinesLoading',retry:'RunTeamsSourcePipelines.refreshCatalog()',focusFallback:'.rail-pipelines'});
-  return `<div class="rail-section-hint" data-pipeline-catalog-status><span role="alert" data-app-i18n="pipelineBoard.${key}">${copy}</span> ${retry}</div>`;
+  const failure=RunTeamsLoadFailure.markup({key:'sidebar-pipeline-catalog',variant:count?'local':'section',
+   compact:true,title:copy,titleKey:'pipelineBoard.'+key,labelKey:'globalSearch.retry',
+   busyLabelKey:'globalSearch.pipelinesLoading',retry:'RunTeamsSourcePipelines.refreshCatalog()',focusFallback:'.rail-pipelines'});
+  return '<div data-pipeline-catalog-status>'+failure+'</div>';
  }
  function sidebarAvatar(value){
   const src=typeof value==='string'&&/^(?:https:\/\/|\/worker-avatars\/|data:image\/(?:png|jpeg|webp|svg\+xml);base64,)/i.test(value)?value:'';
@@ -495,7 +497,7 @@
   const s=current();if(!s)return '';
   if(s.loading)return RunTeamsSkeletons.pipelineBoard();
   if(!s.data&&s.errorKey==='pipelineBoard.missingPipeline')return `<main class="home-workspace">${RunTeamsEmptyStates.markup('missingAsset',{title:s.error,titleKey:s.errorKey})}</main>`;
-  if(!s.data)return `<main class="home-workspace">${RunTeamsLoadFailure.markup({variant:'local',title:s.errorKey?s.error:"无法读取智能体团队",titleKey:s.errorKey||'pipelineBoard.readFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:s.error,retry:'applyAppRoute()'})}</main>`;
+  if(!s.data)return `<main class="home-workspace">${RunTeamsLoadFailure.markup({variant:'page',title:s.errorKey?s.error:"无法读取智能体团队",titleKey:s.errorKey||'pipelineBoard.readFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:s.error,retry:'applyAppRoute()'})}</main>`;
   captureComposer(s);
   const columns=RunTeamsSourcePipelinePanels.columns(s);
   const checkColumn=!s.errorKey&&s.pending&&(columns.find(column=>column.key===s.pending.start_column_key)||columns[0]);
@@ -611,7 +613,7 @@
   const panel=dockPanel(s);
   let dock='';
   if(s?.data&&!s.loading&&(panel||s.dockError)){
-   const input=panel?railConversation({includeHeader:false,pipelineDock:s}):`<section class="rail-assistant conversation-main"><div class="rail-assistant-input">${RunTeamsLoadFailure.markup({variant:'local',title:'无法打开智能体团队对话。请重试。',titleKey:'pipelineBoard.conversationFailed',labelKey:'employeeHistory.retry',retry:'RunTeamsSourcePipelines.conversation()'})}</div></section>`;
+   const input=panel?railConversation({includeHeader:false,pipelineDock:s}):`<section class="rail-assistant conversation-main"><div class="rail-assistant-input">${RunTeamsLoadFailure.markup({variant:'section',title:'无法打开智能体团队对话。请重试。',titleKey:'pipelineBoard.conversationFailed',labelKey:'employeeHistory.retry',retry:'RunTeamsSourcePipelines.conversation()'})}</div></section>`;
    dock=`<div class="pipeline-chat-dock" onfocusin="RunTeamsSourcePipelines.selectDockChat()" onclick="RunTeamsSourcePipelines.selectDockChat()" data-session="${esc(String(panel?.id||''))}">${input}</div>`;
   }
   return `${workspaceFeedback(s)}<div class="source-pipeline-layers"><div class="source-pipeline-board-layer">${board()}</div>${dock}</div>`;
@@ -734,12 +736,14 @@
  }
  function cardState(s,id){
   const key='runteams.pipeline-card:'+s.storageScope+':'+referenceKey(s.reference)+':'+id;
-  s.cardStates??={};if(!s.cardStates[id]){try{s.cardStates[id]={...JSON.parse(RunTeamsWorkState.getItem(key)||'{}'),key,busy:false,unknown:true};}catch{s.cardStates[id]={key,error:'任务操作记录暂时无法读取。'};}}
+  s.cardStates??={};if(!s.cardStates[id]){try{s.cardStates[id]={...JSON.parse(RunTeamsWorkState.getItem(key)||'{}'),key,busy:false,unknown:true};}catch{s.cardStates[id]={key,readFailed:true,error:'任务操作记录暂时无法读取。'};}}
   return s.cardStates[id];
  }
  function cardFeedback(row){
   const s=current();if(!s||referenceKey(row.pipeline_reference)!==referenceKey(s.reference))return '';
   const f=cardState(s,row.id);
+  if(f.readFailed)return RunTeamsLoadFailure.markup({variant:'section',compact:true,className:'task-card-feedback',
+   title:'任务操作记录暂时无法读取。',titleKey:'pipelineBoard.cardReadFailed'});
   return (f.error?`<div class="task-card-feedback" role="status">${esc(f.error)}${f.pending?`<button type="button" onclick="event.stopPropagation();RunTeamsSourcePipelines.cardCommand(${Number(row.id)})" data-app-i18n="pipelineBoard.checkControl">核对操作结果</button>`:''}</div>`:'');
  }
  function cardKeydown(event,id){
@@ -960,7 +964,7 @@
   const pending=s.pendingComposer===c?s.pending:null,busy=!!(s.sending&&pending);
   const parameters=c.needsInput&&c.contract?coreWorkflowFrozenParameters(c.contract):[],disabled=!!(busy||pending);
   let body=c.needsInput?coreTaskParameterFields(parameters,c.parameters,'source_pipeline'):'';
-  if(c.error)body=RunTeamsLoadFailure.markup({variant:'local',title:'无法读取任务输入',titleKey:'pipelineBoard.inputFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.inputLoading',error:c.error,retry:`RunTeamsSourcePipelines.compose(${JSON.stringify(c.position)},true)`});
+  if(c.error)body=RunTeamsLoadFailure.markup({variant:'section',title:'无法读取任务输入',titleKey:'pipelineBoard.inputFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.inputLoading',error:c.error,retry:`RunTeamsSourcePipelines.compose(${JSON.stringify(c.position)},true)`});
   if(pending)body=`<p data-app-i18n="pipelineBoard.pendingHint">输入已保存。确认任务已创建后，它会显示在看板上。</p>`;
   const action=c.needsInput||pending?`<button class="btn sm" type="button" data-task-submit onclick="${pending&&s.canRetryAdmission?'RunTeamsSourcePipelines.retryAdmission()':'RunTeamsSourcePipelines.submit()'}" ${busy||c.loading||c.error||!pending&&s.data.runtime.status!=='running'?'disabled':''} data-app-i18n="pipelineBoard.${busy?(s.admissionUnknown?'checking':'submitting'):pending?(s.canRetryAdmission?'retryAdmission':'checkTask'):'createTask'}">${busy?(s.admissionUnknown?'正在核对…':'正在提交…'):pending?s.canRetryAdmission?'重试提交':'核对任务状态':'创建任务'}</button>`:'';
   const status=operationError(c.submitError||s.pendingComposer===c&&s.submitError),compact=!body&&!status&&!busy,queueStatus=composeStatus(column);

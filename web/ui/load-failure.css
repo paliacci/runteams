@@ -7,7 +7,7 @@
 .rt-failure-copy{min-width:0;max-width:100%}
 .rt-failure-copy>b{display:block;font-size:calc(20px * var(--interface-font-scale,1));font-weight:500;line-height:calc(28px * var(--interface-font-scale,1));overflow-wrap:anywhere}
 .rt-load-failure--page>.rt-failure-copy{margin-top:16px}
-.rt-load-failure--local .rt-failure-copy>p{margin:8px 0 0;font-size:calc(13px * var(--interface-font-scale,1));font-weight:400;line-height:calc(20px * var(--interface-font-scale,1));color:var(--text-secondary);overflow-wrap:anywhere}
+:is(.rt-load-failure--local,.rt-load-failure--section) .rt-failure-copy>p{margin:8px 0 0;font-size:calc(13px * var(--interface-font-scale,1));font-weight:400;line-height:calc(20px * var(--interface-font-scale,1));color:var(--text-secondary);overflow-wrap:anywhere}
 .rt-load-failure--modal{max-width:480px;min-height:270px;padding:28px 20px}
 .rt-load-failure--modal>.rt-failure-art{width:168px;height:110.4px}
 .rt-load-failure--modal>.rt-failure-copy{margin-top:12px}
@@ -70,3 +70,22 @@
 .conversation-header-read-error>.rt-failure-copy{flex:0 1 auto}
 .conversation-header-read-error>.rt-failure-copy>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+
+/* A contained failure uses the same artwork inside a drawer, menu or field. */
+.rt-load-failure--section {
+  display:flex;flex-direction:column;align-items:center;width:100%;
+  padding:18px 12px;gap:8px;text-align:center;
+}
+.rt-load-failure--section > .rt-failure-art {width:84px;height:auto}
+.rt-load-failure--section .rt-failure-copy > b {
+  font-size:calc(14px * var(--interface-font-scale,1));
+  line-height:calc(20px * var(--interface-font-scale,1));
+}
+.rt-load-failure--section > .rt-failure-retry {
+  margin:2px 0 0;min-width:0;max-width:100%;min-height:32px;height:auto;
+  padding-block:5px;white-space:normal
+}
+.rt-load-failure--section > .rt-failure-retry--compact {min-height:28px;padding-block:3px}
+.rt-load-failure--section.rt-load-failure--compact {padding:8px;gap:6px}
+.rt-load-failure--section.rt-load-failure--compact > .rt-failure-art {width:56px}
+.rt-load-failure--section.rt-load-failure--compact > .rt-failure-copy {flex:none}
