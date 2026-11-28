@@ -5,8 +5,7 @@ import threading
 from datetime import datetime, timezone
 from runteams_core.storage.repository import utc_now
 from runteams_core.foundation.contracts import (
-    ContractError, PIPELINE_APPROVAL_DECISIONS, PIPELINE_OUTCOME_PREFIX,
-    PIPELINE_STATUS_FIRST,
+    ContractError, effective_edges, match_route,
 )
 
 def work_alerts(repository, after=None):
@@ -169,30 +168,12 @@ class WorkLedger:
 
     @staticmethod
     def _matching_edge(definition, position_key, result):
-        edges = [item for item in definition.get("edges") or []
+        edges = [item for item in effective_edges(definition)
                  if item.get("from") == position_key]
         output = result.get("output") if isinstance(result, dict) else {}
         route = str(output.get("route") or "").strip() if isinstance(output, dict) else ""
         status = str(result.get("status") or "") if isinstance(result, dict) else ""
-        exception = "exception" if status in ("failed", "blocked") else ""
-        if definition.get("routing_policy") == PIPELINE_STATUS_FIRST:
-            if status == "completed":
-                outcome = PIPELINE_OUTCOME_PREFIX + route if route else ""
-                conditions = (outcome, "completed", "always")
-            elif status in ("failed", "blocked", "needs_human", *PIPELINE_APPROVAL_DECISIONS):
-                conditions = (status, exception)
-            else:
-                return None
-        else:
-            conditions = (route, status, exception, "always")
-        for value in conditions:
-            if not value:
-                continue
-            match = next((item for item in edges
-                          if str(item.get("when") or "completed") == value), None)
-            if match is not None:
-                return match
-        return None
+        return match_route(edges, definition.get("routing_policy"), status, route)
 
 
     def _route_workflow(self, workflow_run_id, edge, employee_run_id=None):

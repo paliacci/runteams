@@ -4,6 +4,7 @@ Commands, applied employee/configuration snapshots and receipts share the normal
 event transaction. A pause drains admitted turns; it never kills an independent
 employee or replays an uncertain external effect.
 """
+from runteams_core.foundation.contracts import PIPELINE_FLOW_ORDER, effective_edges
 from runteams_core.assets import rented_references
 from runteams_core.pipelines import pipeline_references
 import copy
@@ -159,6 +160,7 @@ def dispatch_contract(core, ref,start_column_key=None):
     skill = next(b for b in employee['skill_bundles'] if b['package_key'] == position['skill_key'])
     declared = extension(skill).get('work')
     entry = work._entry(bundle['asset'], start_column_key)
+    work.check_manual_entry(bundle['asset']['pipeline'], entry, declared)
     return {'reference': ref, 'revision': bundle['revision'], 'name': bundle['asset']['pipeline']['name'],
         'position_key': entry['key'], 'position_name': entry['name'],'kind':entry['kind'],
         'employee_source': member.get('source', member['ref']), 'employee_name': employee['employee']['name'] if entry['kind']=='employee' else None,
@@ -193,6 +195,8 @@ def check_bundle_upstream(bundle):
         package = bundle['roles'][position['key']]['package']
         return declared(package, position['skill_key']) or {}
 
+    from runteams_core.foundation.contracts import check_route_targets
+    check_route_targets(bundle['asset']['pipeline'])
     require_upstream(upstream_issues(bundle['asset']['pipeline'], work_for))
 
 
@@ -420,8 +424,8 @@ def _updated(core, row, bundle, previous):
         new_definition = bundle['asset']['pipeline']
         old_gate = next(p for p in old_definition['positions'] if p['key'] == approval_key)
         new_gate = next(p for p in new_definition['positions'] if p['key'] == approval_key)
-        old_edges = [edge for edge in old_definition['edges'] if edge['from'] == approval_key]
-        new_edges = [edge for edge in new_definition['edges'] if edge['from'] == approval_key]
+        old_edges = [edge for edge in effective_edges(old_definition) if edge['from'] == approval_key]
+        new_edges = [edge for edge in effective_edges(new_definition) if edge['from'] == approval_key]
         if old_gate != new_gate or old_edges != new_edges:
             frozen['pipeline_waiting'].pop('approval_request', None)
     if (not material_wait and waiting.get('kind') == 'result' and waiting.get('state') == 'needs_human'
@@ -454,6 +458,17 @@ def _updated(core, row, bundle, previous):
     if material_wait:
         redirect = {'from': row['cursor_key'], 'to': key, 'when': 'needs_human'}
     return frozen, payload, redirect
+
+
+def retain_task_routing(previous, candidate):
+    policy = previous.get('routing_policy')
+    if policy != candidate.get('routing_policy'):
+        return True
+    if policy != PIPELINE_FLOW_ORDER:
+        return False
+    def routes(graph):
+        return {(edge['from'], edge.get('when') or 'completed'): edge['to'] for edge in effective_edges(graph)}
+    return routes(previous) != routes(candidate)
 
 
 def _retired_position(bundle, frozen):
@@ -547,7 +562,6 @@ def command(core, data, active_ids=()):
                             impact_fingerprint(saved, rows, candidate['revision'])):
                         raise ContractError('在途工作已变化，请重新检查更新影响并确认。')
                     candidate['generation'] = (saved['bundle']['generation'] if saved['bundle'] else 0) + 1
-                    policy = candidate['asset']['pipeline'].get('routing_policy')
                     changes = []
                     for row in rows:
                         if row['state'] in TERMINAL or row['trashed_at']:
@@ -555,7 +569,7 @@ def command(core, data, active_ids=()):
                         previous = json.loads(row['snapshot_json'])
                         if row['state']=='paused' and _retired_position(candidate, previous):
                             continue
-                        if previous['pipeline_work']['asset']['pipeline'].get('routing_policy') == policy:
+                        if not retain_task_routing(previous['pipeline_work']['asset']['pipeline'], candidate['asset']['pipeline']):
                             changes.append((row, *_updated(core, row, candidate, previous)))
                     for row, frozen, payload, redirect in changes:
                         if redirect:

@@ -14,7 +14,7 @@ from contextlib import nullcontext
 
 from runteams_core.storage import device_data
 from runteams_core.work import workflow_policy
-from runteams_core.foundation.contracts import ContractError
+from runteams_core.foundation.contracts import ContractError, PIPELINE_FLOW_ORDER
 from runteams_core.authoring.creator_contracts import canonical, digest, relative, strict_json
 from runteams_core.storage.repository import utc_now
 
@@ -58,6 +58,12 @@ def _entry(asset, start_column_key=None):
     return entry
 
 
+def check_manual_entry(graph, entry, declared):
+    from runteams_core.pipelines.pipeline_dependency_contracts import requires_handoff
+    if graph.get('routing_policy') == PIPELINE_FLOW_ORDER and entry['kind'] == 'employee' and requires_handoff(graph, entry, declared or {}):
+        raise ContractError(f"「{entry['name']}」需要上游交付，请从上游岗位新建任务。")
+
+
 def _selection(asset, start_column_key=None):
     position = _entry(asset, start_column_key)
     # Non-executing entries retain the same frozen package anchor as approval entries.
@@ -92,6 +98,7 @@ def describe(ref, start_column_key=None):
     bundle = next(b for b in employee['skill_bundles'] if b['package_key'] == position['skill_key'])
     declared = extension(bundle).get('work')
     entry = _entry(asset, start_column_key)
+    check_manual_entry(asset['pipeline'], entry, declared)
     return {'reference': ref, 'revision': revision, 'name': asset['pipeline']['name'],
         'position_key': entry['key'], 'position_name': entry['name'], 'kind': entry['kind'],
         'employee_source': selector(member), 'employee_name': employee['employee']['name'] if entry['kind'] == 'employee' else None,
@@ -439,6 +446,11 @@ def create(core, data, *, rerun=None, repeat_order=None, prepare_inputs=None,
         control.check_bundle_upstream(candidate)
     position, _ = _selection(candidate['asset'], request.get('start_column_key'))
     role = candidate['roles'][position['key']]
+    if request.get('start_column_key') and candidate['asset']['pipeline'].get('routing_policy') == PIPELINE_FLOW_ORDER:
+        from runteams_core.pipelines.source_pipeline_flow import declared
+        entry = _entry(candidate['asset'], request['start_column_key'])
+        if entry['kind'] == 'employee':
+            check_manual_entry(candidate['asset']['pipeline'], entry, declared(role['package'], position['skill_key']))
     from runteams_core.employees.employee_context import current as employee_context
     employee_context().validate_package(role['package'])
     verify_context(role['context'], role['package'], read_build=True)

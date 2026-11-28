@@ -14,7 +14,7 @@ from runteams_core.pipelines.pipeline_choice_index import ChoiceIndex
 
 from runteams_core.storage import device_data
 from runteams_core.pipelines import source_pipeline_work as work, source_pipeline_control as control
-from runteams_core.foundation.contracts import ContractError, PIPELINE_STATUS_FIRST
+from runteams_core.foundation.contracts import ContractError, PIPELINE_FLOW_ORDER, missing_route_targets
 from runteams_core.authoring.creator_contracts import canonical, digest, strict_json
 from runteams_core.authoring.source.creator_local_source import current_store
 from runteams_core.authoring.source.creator_source_revisions import Revisions
@@ -193,7 +193,7 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
             'name': asset['pipeline']['name'], 'description': asset.get('description', ''), 'source_revision': revision,
             **({'avatar': icon['avatar'], 'avatar_src': image_src(icon)} if icon else {}),
             **(display_fields(asset, files=files) if revision != background_revision else {}),
-            **upstream, 'pipeline': copy.deepcopy(asset['pipeline']), 'programs_available': bool(asset.get('programs')),
+            **upstream, 'missing_route_targets': missing_route_targets(asset['pipeline']), 'pipeline': copy.deepcopy(asset['pipeline']), 'programs_available': bool(asset.get('programs')),
             'runtime': runtime, 'workflows': workflows,
             **({'board_chat': board_chat} if board_chat else {}),
             'ui': ui, 'allowed_modes': current().allowed_modes(ref), 'storage_scope': 'device'}
@@ -394,12 +394,15 @@ def creation_choices(core):
     return {'items': choices, 'errors': errors, 'storage_scope': 'device'}
 
 
-def new_pipeline_graph(name, employee_name, skill_key, end_name=None):
-    return {'name': name.strip(), 'routing_policy': PIPELINE_STATUS_FIRST,
+def new_pipeline_graph(name, employee_name, skill_key, end_name=None, *, policy=PIPELINE_FLOW_ORDER):
+    graph = {'name': name.strip(),
         'positions': [{'key': 'work', 'kind': 'employee', 'name': employee_name,
             'employee_ref': 'employee', 'skill_key': skill_key}],
-        'edges': [{'from': 'work', 'to': 'done', 'when': 'completed'}],
+        'edges': [] if policy == PIPELINE_FLOW_ORDER else [{'from': 'work', 'to': 'done', 'when': 'completed'}],
         'states': [{'key': 'done', 'name': '已完成' if end_name is None else end_name.strip(), 'kind': 'done'}]}
+    if policy:
+        graph['routing_policy'] = policy
+    return graph
 
 
 def create(core, data):
@@ -437,11 +440,9 @@ def create(core, data):
     if path in files:
         raise ContractError('智能体团队源码入口已存在，请核对原创建结果。')
     operation_key = 'pipeline-create-' + operation
-    graph = new_pipeline_graph(data['name'], employee['employee']['name'], data['skill_key'], data.get('end_name'))
     reserved = revisions.operation_files(operation_key)
-    if reserved and path in reserved and 'routing_policy' not in strict_json(reserved[path])['pipeline']:
-        # Replaying a pre-upgrade operation must produce the same source hash.
-        graph.pop('routing_policy')
+    policy = strict_json(reserved[path])['pipeline'].get('routing_policy') if reserved and path in reserved else PIPELINE_FLOW_ORDER
+    graph = new_pipeline_graph(data['name'], employee['employee']['name'], data['skill_key'], data.get('end_name'), policy=policy)
     files[path] = canonical({'schema': 'runteams.pipeline-source/3', 'key': pipeline_key,
         'employees': [{'ref': 'employee', 'source': employee_source}],
         'pipeline': graph})

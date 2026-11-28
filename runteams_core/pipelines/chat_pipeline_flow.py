@@ -5,6 +5,7 @@ import logging
 from threading import Lock
 import uuid
 
+from runteams_core.foundation.contracts import effective_edges
 from runteams_core.authoring.creator_contracts import digest
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.identity.work_identity import principal
@@ -122,7 +123,7 @@ def _routes(row, frozen):
     return [{'decision': edge.get('when') or 'completed',
              'label': labels.get(edge.get('when') or 'completed', edge.get('when') or 'completed'),
              'destination': positions.get(edge['to'], edge['to'])}
-            for edge in definition['edges'] if edge['from'] == row['cursor_key']]
+            for edge in effective_edges(definition) if edge['from'] == row['cursor_key']]
 
 
 def _view(core, connection, row, frozen, active):

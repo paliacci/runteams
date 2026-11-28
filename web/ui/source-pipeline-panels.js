@@ -413,7 +413,7 @@ function routeConditionCaption(pipeline,when='completed'){
   failed:['pipelineEditor.routeFailed','失败'],blocked:['pipelineEditor.routeBlocked','阻塞'],exception:['pipelineEditor.routeException','异常'],
   needs_human:['pipelineEditor.routeNeedsHuman','需要人工'],always:['pipelineEditor.routeAlways','兜底'],
  };
- if(when==='always'&&pipeline.routing_policy===STATUS_FIRST_ROUTING)return stageCopy('pipelineEditor.completionFallbackWhen','未匹配时');
+ if(when==='always'&&[STATUS_FIRST_ROUTING,'flow-order'].includes(pipeline.routing_policy))return stageCopy('pipelineEditor.completionFallbackWhen','未匹配时');
  return Object.hasOwn(labels,when)?stageCopy(...labels[when]):when.replace(/^outcome:/,'');
 }
 function stageConnections(pipeline){
@@ -557,12 +557,12 @@ async function addStageMenu(trigger){
  }
  function chooseStage(kind,options={}){
   if(!active()||!ready)return;
-  if(!p.data.asset.pipeline.positions.length)return commit(kind,options);
+  if(p.data.asset.pipeline.routing_policy==='flow-order'||!p.data.asset.pipeline.positions.length)return commit(kind,options);
   if(connections.length===1)return commit(kind,options,connections[0]);
   routing={kind,options,name:options.name||p.choices[options.choiceIndex].employee_name};paint();menu.querySelector('[data-stage-connection], [data-stage-back]')?.focus({preventScroll:true});
  }
  async function commit(kind,options,route=null){
-  if(!active()||!ready||p.draft||p.pending||p.saving||p.commitRefresh||kind!=='states'&&!route&&p.data.asset.pipeline.positions.length)return;
+  if(!active()||!ready||p.draft||p.pending||p.saving||p.commitRefresh||kind!=='states'&&!route&&p.data.asset.pipeline.routing_policy!=='flow-order'&&p.data.asset.pipeline.positions.length)return;
   const key=add(kind,{...options,immediate:true});
   if(key&&route)connectStage(p.draft.pipeline,key,kind,route);
   if(!key)return;
@@ -680,12 +680,13 @@ function saveBoard(s,patch){
  catch(error){boardSaveError(s);}
  render();
 }
-function columns(s,includeHidden=false){
+function columns(s,includeHidden=false,sharedOnly=false){
  const prefs=boardPreferences(s),hidden=prefs.hidden||[];
  const sharedOrder=s.panels?.draft?.pipeline?.board_order??s.data.pipeline.board_order??[];
- const order=prefs.sort==='manual'&&prefs.order?.length?prefs.order:sharedOrder;
+ const sort=sharedOnly?'default':prefs.sort;
+ const order=sort==='manual'&&prefs.order?.length?prefs.order:sharedOrder;
  const rows=boardColumns(s).map(row=>{const color=prefs.colors?.[row.key]||'';return {...row,color,tone:color||defaultTone(row.kind)};});
- if(prefs.sort==='name'||prefs.sort==='name-desc')rows.sort((a,b)=>a.name.localeCompare(b.name,'zh')*(prefs.sort==='name-desc'?-1:1));
+ if(sort==='name'||sort==='name-desc')rows.sort((a,b)=>a.name.localeCompare(b.name,'zh')*(sort==='name-desc'?-1:1));
  else if(order.length){
   const rank=new Map(order.map((key,index)=>[key,index]));
   rows.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
@@ -731,11 +732,12 @@ function groupMenu(s,anchor,{focus=false}={}){
  menu.dataset.appI18nAriaLabel='pipelineEditor.editGroup';
  menu.setAttribute('aria-label','编辑分组');
  const creator=s.data.ui.mode==='creator';
+ const sharedFlow=creator&&s.data.pipeline.routing_policy==='flow-order';
  const sortOptions=[['default','团队默认顺序'],...(!creator||boardPreferences(s).sort==='manual'?[['manual','手动']]:[]),['name','按名称升序'],['name-desc','按名称降序']];
  let rows=[],hidden=[];
  function paint(){
-  const prefs=boardPreferences(s);rows=columns(s,true);hidden=prefs.hidden||[];
-  menu.innerHTML=`<header><b data-app-i18n="pipelineGroup.groups">分组</b><button type="button" data-close data-app-i18n-aria-label="employeeSettings.closeDialog" aria-label="关闭弹窗">${ICON('x')}</button></header><section class="column-group-controls"><button type="button" class="column-group-sort" data-sort aria-haspopup="menu" aria-expanded="false"><span data-app-i18n="pipelineGroup.sort">排序方式</span><b data-app-i18n="pipelineGroup.${prefs.sort||'default'}">${sortOptions.find(([key])=>key===(prefs.sort||'default'))?.[1]||'团队默认顺序'}</b>${ICON('chev')}</button><label class="column-group-switch"><span data-app-i18n="pipelineGroup.hideEmpty">隐藏空分组</span><input type="checkbox" data-empty ${prefs.hideEmpty?'checked':''}><i><em></em></i></label></section><div class="column-group-list-head"><b data-app-i18n="pipelineGroup.${creator?'dragDefault':'visibility'}">${creator?'拖动设置团队默认顺序':'显示'}</b><button type="button" data-all ${rows.length?'':'disabled'} data-app-i18n="pipelineGroup.${rows.every(row=>hidden.includes(row.key))?'showAll':'hideAll'}">${rows.every(row=>hidden.includes(row.key))?'全部显示':'全部隐藏'}</button></div><div class="column-group-list">${rows.map((row,i)=>`<div class="column-group-row${hidden.includes(row.key)?' is-hidden':''}" draggable="true" data-row="${i}"><span class="column-group-grip" aria-hidden="true">${ICON('grip')}</span><b class="column-group-name column-swatch-${esc(row.tone)}" title="${esc(row.name)}">${esc(row.name)}</b><button type="button" class="column-group-visibility" data-visible="${i}" data-group-key="${esc(row.key)}" data-app-i18n-aria-label="pipelineGroup.${hidden.includes(row.key)?'show':'hide'}" data-app-i18n-vars="${esc(JSON.stringify({name:row.name}))}" aria-label="${hidden.includes(row.key)?'显示':'隐藏'}${esc(row.name)}">${ICON(hidden.includes(row.key)?'eye-off':'eye')}</button></div>`).join('')}</div>`;
+  const prefs=boardPreferences(s);rows=columns(s,true,sharedFlow);hidden=prefs.hidden||[];
+  menu.innerHTML=`<header><b data-app-i18n="pipelineGroup.groups">分组</b><button type="button" data-close data-app-i18n-aria-label="employeeSettings.closeDialog" aria-label="关闭弹窗">${ICON('x')}</button></header><section class="column-group-controls"><button type="button" class="column-group-sort" data-sort aria-haspopup="menu" aria-expanded="false"><span data-app-i18n="pipelineGroup.sort">排序方式</span><b data-app-i18n="pipelineGroup.${prefs.sort||'default'}">${sortOptions.find(([key])=>key===(prefs.sort||'default'))?.[1]||'团队默认顺序'}</b>${ICON('chev')}</button><label class="column-group-switch"><span data-app-i18n="pipelineGroup.hideEmpty">隐藏空分组</span><input type="checkbox" data-empty ${prefs.hideEmpty?'checked':''}><i><em></em></i></label></section><div class="column-group-list-head"><b data-app-i18n="pipelineGroup.${sharedFlow?'dragFlow':creator?'dragDefault':'visibility'}">${sharedFlow?'拖动调整流程顺序':creator?'拖动设置团队默认顺序':'显示'}</b><button type="button" data-all ${rows.length?'':'disabled'} data-app-i18n="pipelineGroup.${rows.every(row=>hidden.includes(row.key))?'showAll':'hideAll'}">${rows.every(row=>hidden.includes(row.key))?'全部显示':'全部隐藏'}</button></div><div class="column-group-list">${rows.map((row,i)=>`<div class="column-group-row${hidden.includes(row.key)?' is-hidden':''}" draggable="true" data-row="${i}"><span class="column-group-grip" aria-hidden="true">${ICON('grip')}</span><b class="column-group-name column-swatch-${esc(row.tone)}" title="${esc(row.name)}">${esc(row.name)}</b><button type="button" class="column-group-visibility" data-visible="${i}" data-group-key="${esc(row.key)}" data-app-i18n-aria-label="pipelineGroup.${hidden.includes(row.key)?'show':'hide'}" data-app-i18n-vars="${esc(JSON.stringify({name:row.name}))}" aria-label="${hidden.includes(row.key)?'显示':'隐藏'}${esc(row.name)}">${ICON(hidden.includes(row.key)?'eye-off':'eye')}</button></div>`).join('')}</div>`;
  }
  paint();
  function focusControl(selector){menu.querySelector(selector)?.focus({preventScroll:true});}
@@ -760,7 +762,7 @@ function groupMenu(s,anchor,{focus=false}={}){
    const sort=boardPreferences(s).sort;
    const active=sort||'default';
    sortMenu=openNestedMenu(button,sortOptions.map(([sort,label])=>({label,labelKey:"pipelineGroup."+sort,selected:sort===active,fn:async()=>{
-    if(creator&&(sort==='name'||sort==='name-desc')){
+    if(creator&&!sharedFlow&&(sort==='name'||sort==='name-desc')){
      const direction=sort==='name'?1:-1;
      const order=rows.slice().sort((a,b)=>direction*a.name.localeCompare(b.name,'zh')).map(row=>row.key);
      if(await saveGroupOrder(s,order))apply({sort:'default',order:[]},'[data-sort]');
@@ -924,9 +926,41 @@ async function removePosition(s,key){
   titleKey:'pipelineEditor.removeStepTitle',messageKey,messageVars,action:'移除环节',actionKey:'pipelineEditor.removeStep',
   cancelKey:'employeeSettings.cancel',closeKey:'employeeSettings.closeDialog'});
 }
+function flowEdges(graph){
+ if(graph.routing_policy!=='flow-order')return graph.edges;
+ const keys=graph.positions.map(row=>row.key);
+ const order=[...new Set([...(graph.board_order||[]),...keys])].filter(key=>keys.includes(key));
+ const done=(graph.states||[]).filter(row=>row.kind==='done');
+ const end=done.length===1?done[0].key:COMPLETE_HERE;
+ const edges=[...graph.edges];
+ order.forEach((key,index)=>{
+  const when=graph.positions.find(row=>row.key===key).kind==='approval'?'approved':'completed';
+  if(!graph.edges.some(e=>e.from===key&&[when,'always'].includes(e.when||'completed')))
+   edges.push({from:key,to:order[index+1]||end,when});
+ });
+ return edges;
+}
+function flowDestination(graph,position,when){
+ const outgoing=flowEdges(graph).filter(e=>e.from===position.key);
+ const conditions=when.startsWith(OUTCOME_PREFIX)?[when,'completed','always']:
+  when==='completed'?['completed','always']:['failed','blocked'].includes(when)?[when,'exception']:[when];
+ for(const condition of conditions){
+  const edge=outgoing.find(e=>(e.when||'completed')===condition);
+  if(edge)return edge;
+ }
+}
+function flowCaption(graph,position,when){
+ const edge=flowDestination(graph,position,when);
+ if(!edge)return stageCopy('pipelineEditor.holdHere','停在当前岗位');
+ const destination=[...graph.positions,...(graph.states||[])].find(row=>row.key===edge.to)?.name||
+  (edge.to===COMPLETE_HERE?stageCopy('pipelineEditor.completeHere','留在当前岗位并完成'):
+   edge.to===WAIT_FOR_INPUT?stageCopy('pipelineEditor.waitHere','留在当前岗位，待人工处理'):stageCopy('pipelineEditor.missingTarget','目标已删除，请重新选择'));
+ const explicit=graph.edges.includes(edge);
+ return RunTeamsLocale.t(explicit?'pipelineEditor.explicitDestination':'pipelineEditor.orderedDestination',{name:destination});
+}
 function routeRows(asset,position,locked,{flat=false}={}){
  const p=state(current()),pipeline=asset.pipeline,skill=skillFor(p,position,asset),key=position.key;
- const statusFirst=pipeline.routing_policy===STATUS_FIRST_ROUTING;
+ const statusFirst=[STATUS_FIRST_ROUTING,'flow-order'].includes(pipeline.routing_policy);
  const completion=['completed','完成后','pipelineEditor.routeAfterCompletion'];
  const decisions=[['approved','通过','pipelineEditor.routeApproved'],['rejected','退回','pipelineEditor.routeRejected']];
  const exceptions=[['failed','失败','pipelineEditor.routeFailed'],['blocked','阻塞','pipelineEditor.routeBlocked'],['exception','异常','pipelineEditor.routeException'],['needs_human','需要人工','pipelineEditor.routeNeedsHuman']];
@@ -957,8 +991,9 @@ function routeRows(asset,position,locked,{flat=false}={}){
   const [captionKey,defaultCaption]=target===WAIT_FOR_INPUT?['waitHere','留在当前岗位，待人工处理']:
    statusFirst&&target===COMPLETE_HERE?['completeHere','留在当前岗位并完成']:
    target?['routeMissing','原目标（请核对）']:['routeUnset','未指定'];
-  const caption=selected?.name||defaultCaption;
-  return `<div class="bout node-route-row"><span class="bo-label" title="${esc(label)}"${labelKey?` data-app-i18n="${labelKey}" data-app-i18n-title="${labelKey}"`:''}>${esc(label)}</span><button type="button" data-menu-trigger="field" class="csel" aria-haspopup="menu" aria-expanded="false" data-app-i18n-aria-label="${labelKey?labelKey+'For':'pipelineEditor.routeFor'}" data-app-i18n-vars="${esc(JSON.stringify({name:position.name,route:label}))}" aria-label="${esc(position.name+' '+label+'的下游')}" data-position="${esc(key)}" data-route="${esc(value)}" data-value="${esc(target)}" onclick="RunTeamsSourcePipelinePanels.routeMenu(event)" ${locked?'disabled':''}><span class="cv"><span class="${selected?`column-group-name column-swatch-${esc(tone)}`:'node-route-empty'}"${selected?'':` data-app-i18n="pipelineEditor.${captionKey}"`}>${esc(caption)}</span></span>${ICON('chev')}</button></div>`;
+  const ordered=pipeline.routing_policy==='flow-order';
+  const caption=ordered?flowCaption(pipeline,position,value):selected?.name||defaultCaption;
+  return `<div class="bout node-route-row"><span class="bo-label" title="${esc(label)}"${labelKey?` data-app-i18n="${labelKey}" data-app-i18n-title="${labelKey}"`:''}>${esc(label)}</span><button type="button" data-menu-trigger="field" class="csel" aria-haspopup="menu" aria-expanded="false" data-app-i18n-aria-label="${labelKey?labelKey+'For':'pipelineEditor.routeFor'}" data-app-i18n-vars="${esc(JSON.stringify({name:position.name,route:label}))}" aria-label="${esc(position.name+' '+label+'的下游')}" data-position="${esc(key)}" data-route="${esc(value)}" data-value="${esc(target)}" onclick="RunTeamsSourcePipelinePanels.routeMenu(event)" ${locked?'disabled':''}><span class="cv"><span class="${selected?`column-group-name column-swatch-${esc(tone)}`:'node-route-empty'}"${selected||ordered?'':` data-app-i18n="pipelineEditor.${captionKey}"`}>${esc(caption)}</span></span>${ICON('chev')}</button></div>`;
  }).join('');
  const configuredExceptions=availableExceptions.filter(([value])=>configured(value));
  const optionalExceptions=availableExceptions.filter(([value])=>!configured(value));
@@ -1010,7 +1045,7 @@ function toggleRouteConditions(event){
  button.textContent=RunTeamsLocale.t(button.dataset.appI18n,{},expanded?'收起额外条件':'更多流转条件');
 }
 function canCompleteHere(graph,position,when){
- if(graph.routing_policy!==STATUS_FIRST_ROUTING||!position)return false;
+ if(![STATUS_FIRST_ROUTING,'flow-order'].includes(graph.routing_policy)||!position)return false;
  return position.kind==='approval'?when==='approved':
   ['completed','always'].includes(when)||when.startsWith(OUTCOME_PREFIX);
 }
@@ -1020,8 +1055,8 @@ function routeMenu(event){
  if(!graph||anchor.disabled)return;
  const colors=boardPreferences(s).colors||{};
  const sender=graph.positions.find(row=>row.key===position);
- const choices=[{key:'',name:'未指定',labelKey:'pipelineEditor.routeUnset'}];
- if(graph.routing_policy===STATUS_FIRST_ROUTING&&sender?.kind==='employee')choices.push({key:WAIT_FOR_INPUT,name:'留在当前岗位，待人工处理',labelKey:'pipelineEditor.waitHere'});
+ const choices=[graph.routing_policy==='flow-order'?{key:'',name:'使用默认规则',labelKey:'pipelineEditor.useDefault'}:{key:'',name:'未指定',labelKey:'pipelineEditor.routeUnset'}];
+ if([STATUS_FIRST_ROUTING,'flow-order'].includes(graph.routing_policy)&&sender?.kind==='employee')choices.push({key:WAIT_FOR_INPUT,name:'留在当前岗位，待人工处理',labelKey:'pipelineEditor.waitHere'});
  if(canCompleteHere(graph,sender,route))choices.push({key:COMPLETE_HERE,name:'留在当前岗位并完成',labelKey:'pipelineEditor.completeHere'});
  choices.push(...[...graph.positions,...(graph.states||[])].filter(row=>row.key!==position));
  openMenu(anchor,choices.map(row=>({label:row.name,labelKey:row.labelKey,labelClass:row.kind?`column-group-name column-swatch-${colors[row.key]||defaultTone(row.kind)}`:'',selected:row.key===value,fn:()=>{if(owned(s)&&anchor.isConnected)setRoute(position,route,row.key);}})),{variant:'routeSelect'});
@@ -1030,7 +1065,7 @@ function setRoute(key,when,target){
  const s=current(),p=s&&state(s),asset=p&&(p.draft||p.data?.asset);
  if(!asset||p.conflict)return;
  const graph=asset.pipeline,position=graph.positions.find(row=>row.key===key);
- const waitHere=target===WAIT_FOR_INPUT&&graph.routing_policy===STATUS_FIRST_ROUTING&&position?.kind==='employee';
+ const waitHere=target===WAIT_FOR_INPUT&&[STATUS_FIRST_ROUTING,'flow-order'].includes(graph.routing_policy)&&position?.kind==='employee';
  const completeHere=target===COMPLETE_HERE&&canCompleteHere(graph,position,when);
  if(!position||target&&!waitHere&&!completeHere&&!([...graph.positions,...(graph.states||[])].some(row=>row.key===target&&row.key!==key)))return;
  const prior=graph.edges.find(edge=>edge.from===key&&(edge.when||'completed')===when);
@@ -1155,7 +1190,7 @@ function togglePositionSection(button){
 }
 function statePanelMarkup(pipeline,node){
  const conditions=new Map();
- for(const edge of pipeline.edges){
+ for(const edge of flowEdges(pipeline)){
   if(edge.to!==node.key)continue;
   if(!conditions.has(edge.from))conditions.set(edge.from,new Set());
   conditions.get(edge.from).add(routeConditionCaption(pipeline,edge.when||'completed'));
@@ -1228,7 +1263,7 @@ function remove(kind,index){
  if(!asset)return;
  const graph=asset.pipeline,[removed]=graph[kind].splice(index,1);
  if(graph.board_order&&(kind==='positions'||kind==='states'))graph.board_order=graph.board_order.filter(key=>key!==removed.key);
- if(kind==='positions'||kind==='states')graph.edges=graph.edges.filter(edge=>edge.from!==removed.key&&edge.to!==removed.key);
+ if(kind==='positions'||kind==='states')graph.edges=graph.edges.filter(edge=>edge.from!==removed.key&&(graph.routing_policy==='flow-order'||edge.to!==removed.key));
  if(kind==='positions'&&removed.employee_ref&&!graph.positions.some(row=>row.employee_ref===removed.employee_ref)){
   asset.employees=asset.employees.filter(row=>row.ref!==removed.employee_ref);
  }
@@ -1898,7 +1933,7 @@ function workDrawer(selection){const s=current(),w=selection.workflow;let body='
    else workActions=button;
   }
   else if(s.data.runtime.status==='running'&&w.state==='needs_approval'&&wait.kind==='approval'){
-   const choices=wait.approval_request?.options??definition.edges
+   const choices=wait.approval_request?.options??flowEdges(definition)
     .filter(edge=>edge.from===w.cursor_key)
     .map(edge=>({decision:edge.when||'completed'}));
    const selected=f.feedbackVisit===frozen.pipeline_visit?f.choice:'';

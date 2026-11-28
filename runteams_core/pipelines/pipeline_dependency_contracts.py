@@ -47,27 +47,61 @@ def skills(member, employees):
     return [Path(path).name for path in employees[relative(member['source'])]['skill_dirs']]
 
 
+def requires_handoff(graph, position, work):
+    key = position['key']
+    required = set(work.get('input_schema', {}).get('required', []))
+    return work.get('requires_upstream') or any(
+        field.get('source') == 'employee' and field.get('display', 'handoff') == 'handoff'
+        and key in field.get('visible_to', []) and key not in field.get('writers', [])
+        and (field.get('required') or field['key'] in required)
+        for field in graph.get('parameters', []))
+
+
+def _possible_targets(edges, position, work_for):
+    from runteams_core.foundation.contracts import PIPELINE_FLOW_ORDER, PIPELINE_OUTCOME_PREFIX, match_route
+    if position['kind'] == 'approval':
+        return {edge['to'] for edge in edges}
+    routes = {edge['when'][len(PIPELINE_OUTCOME_PREFIX):] for edge in edges
+              if edge.get('when', '').startswith(PIPELINE_OUTCOME_PREFIX)}
+    if routes:
+        schema = work_for(position).get('output_schema') or {}
+        field = schema.get('properties', {}).get('route', {})
+        choices = ([field['const']] if 'const' in field else field.get('enum')) if isinstance(field, dict) else None
+        if choices is not None:
+            routes = {value for value in choices if isinstance(value, str)}
+        if choices is None or 'route' not in schema.get('required', []):
+            routes.add('')
+    else:
+        routes = {''}
+    results = [('completed', route) for route in routes]
+    results.extend((status, '') for status in ('failed', 'blocked', 'needs_human'))
+    return {edge['to'] for status, route in results
+            if (edge := match_route(edges, PIPELINE_FLOW_ORDER, status, route))}
+
+
 def upstream_issues(graph, work_for):
-    """Evaluate only employee positions without a handoff from another position."""
+    from runteams_core.foundation.contracts import PIPELINE_FLOW_ORDER, effective_edges, flow_position_keys
     positions = graph['positions']
-    keys = {p['key'] for p in positions}
-    connected = {e['to'] for e in graph.get('edges', [])
-                 if e['from'] in keys and e['from'] != e['to']}
-    issues = {}
-    for position in positions:
-        key = position['key']
-        if position['kind'] != 'employee' or key in connected:
-            continue
-        work = work_for(position)
-        required = set(work.get('input_schema', {}).get('required', []))
-        consumes_handoff = any(
-            field.get('source') == 'employee' and field.get('display', 'handoff') == 'handoff'
-            and key in field.get('visible_to', []) and key not in field.get('writers', [])
-            and (field.get('required') or field['key'] in required)
-            for field in graph.get('parameters', []))
-        if work.get('requires_upstream') or consumes_handoff:
-            issues[key] = position['name']
-    return issues
+    by_key = {p['key']: p for p in positions}
+    keys = by_key.keys()
+    edges = effective_edges(graph)
+    if graph.get('routing_policy') == PIPELINE_FLOW_ORDER and positions:
+        outgoing = {}
+        for edge in edges:
+            outgoing.setdefault(edge['from'], []).append(edge)
+        start = flow_position_keys(graph)[0]
+        reached, pending = {start}, [start]
+        while pending:
+            current = pending.pop()
+            for target in _possible_targets(outgoing.get(current, []), by_key[current], work_for):
+                if target in keys and target not in reached:
+                    reached.add(target)
+                    pending.append(target)
+        connected = reached - {start}
+    else:
+        connected = {e['to'] for e in edges if e['from'] in keys and e['from'] != e['to']}
+    return {p['key']: p['name'] for p in positions if p['kind'] == 'employee'
+            and p['key'] not in connected and requires_handoff(graph, p, work_for(p))}
 
 
 def require_upstream(issues):

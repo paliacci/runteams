@@ -22,7 +22,7 @@ PROPERTIES = {
 }
 DESCRIPTION = (
     ' For author drafts, staffing_choices lists employee skills actually available in the team editor. '
-    'Use save_staffing to replace an employee assignment or add a staffed role with explicit routes; '
+    'Use save_staffing to replace an employee assignment or add a staffed role; flow-order drafts only need edges for explicit overrides; '
     'copy the choice_id and inspected source_revision. This saves a draft only.'
 )
 GUIDANCE = (
@@ -31,8 +31,8 @@ GUIDANCE = (
     '需要缩小结果时用 query 搜索员工名、技能名、项目名或版本。若有重名员工、多个技能或不同版本，'
     '且不能从本轮指令唯一确定，用返回的名称、项目或版本让用户选。只用工具返回的精确 choice_id。'
     '用户本轮明确要求保存时，用 save_staffing 传岗位 key、刚核对的 source_revision 和明确指令原话 intent。'
-    '换人时保留该岗位名称及其余设置。添加新岗位时，用小写字母、数字和连字符组成未使用的 position_key，并传 position_name 和保留其他路由的完整 edges；'
-    '若新岗位接到哪里不明确，先向用户核对。不得用 save_draft 伪造员工或技能引用。'
+    '换人时保留该岗位名称及其余设置。添加新岗位时，用小写字母、数字和连字符组成未使用的 position_key，并传 position_name。flow-order 团队按共享岗位顺序交接，只有指定去向时才传保留其他路由的完整 edges。其他团队须传完整 edges。'
+    '若需要指定去向但目标不明确，先向用户核对。不得用 save_draft 伪造员工或技能引用。'
     '只按草稿保存回执汇报实际变更，遇到未知结果用 draft_receipt。'
 )
 
@@ -69,8 +69,8 @@ def _staff(previous, reference, choice, arguments, operation_id):
         if any(state['key'] == key for state in graph.get('states', [])):
             raise ContractError('这个编号已用于结束或等待状态，请选择新的岗位编号。')
         name = arguments.get('position_name', '').strip()
-        if not name or 'edges' not in arguments or not any(
-                key in (edge.get('from'), edge.get('to')) for edge in arguments['edges']):
+        if not name or (graph.get('routing_policy') != 'flow-order' and not any(
+                key in (edge.get('from'), edge.get('to')) for edge in arguments.get('edges', []))):
             raise ContractError('添加岗位需要名称，并在流转中连到该岗位。')
         position = {'key': key, 'kind': 'employee', 'name': name}
         graph['positions'].append(position)

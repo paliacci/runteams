@@ -41,7 +41,7 @@
 `runteams.conversation-employee/v1`，智能体团队为 `runteams.conversation-pipeline/v1`，
 只引用同目录员工源码路径；不另装员工，不把本机配置或工作资料放入资产。
 源码检查、导入和构建不启动工作。本机工作接口已接通草稿的多岗位、条件流转、退回及人工决定，
-沿原员工运行器、配置与授权运行，不需要先发布。连线优先级继续采用原 route／status／exception／always，
+沿原员工运行器、配置与授权运行，不需要先发布。未声明 routing_policy 的旧团队沿用原 route／status／exception／always 优先级，
 参数交接沿已有 source、writers、visible_to 规则；输入与输出使用原技能的对象形式 JSON Schema。
 岗位内部注入 `runteams_pipeline_work`：read 读取当前输入、输出合同与获准的汇报引用，
 submit 以稳定 operation_id 提交原 WorkResult（status、summary、output 等），read_report 只读交接时的汇报版本；
@@ -55,7 +55,9 @@ submit 以稳定 operation_id 提交原 WorkResult（status、summary、output �
 宿主按本岗位可见、非秘密的任务配置校验，不根据缺项文字或业务出口猜测所有选项需要的字段。
 `blocked`、`needs_human` 结果可附反馈；`completed` 业务结果仅在实际匹配的连线指向 `wait-for-input` 时可附反馈。
 这样保留业务核查已完成的事实，同时在当前岗位等待，避免生成虚假的缺项或让用户承担素材加工等员工工作。
-`status-first` 智能体团队可将完成条件、完成业务结果或人工审批通过连接到 `complete-here`。任务保留在当前岗位，状态变为已完成，成果继续可从任务查看。
+新建团队采用 `flow-order`。正常完成和审批通过按共享 `board_order` 前进，未列出的岗位按声明顺序追加。状态列不参与排序。最后一个岗位进入唯一的完成列，否则在原岗完成。个人排序和隐藏列只影响显示。
+指定的业务结果优先于通用完成去向。失败、阻塞、人工处理及退回仅采用对应的显式配置。目标已删除或依赖交接的岗位没有可达的上游时可以保存草稿，运行与发布前必须修正。
+`status-first` 和 `flow-order` 智能体团队可将完成条件、完成业务结果或人工审批通过连接到 `complete-here`。任务保留在当前岗位，状态变为已完成，成果继续可从任务查看。
 本机控制接口支持先暂停、等待当前执行收尾，再原子应用全部岗位和未完成工作的更新，最后启动。
 源码与配置保存不自动切换运行版本；已执行事实保持，未知发送结果不重发，员工独立工作不改绑。
 构建只生成运行所需的文件。岗位的执行状态和回执由[本机智能体团队模块](../../../runteams_core/pipelines/)维护。

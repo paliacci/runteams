@@ -28,6 +28,8 @@ _KEY = re.compile(r"^[a-z][a-z0-9-]{0,79}$")
 _CREDENTIAL_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,119}$")
 _RUN_STATES = ("completed", "blocked", "needs_human", "failed")
 PIPELINE_STATUS_FIRST = "status-first"
+PIPELINE_FLOW_ORDER = "flow-order"
+STATUS_ROUTING_POLICIES = (PIPELINE_STATUS_FIRST, PIPELINE_FLOW_ORDER)
 PIPELINE_WAIT_FOR_INPUT = "wait-for-input"
 PIPELINE_COMPLETE_HERE = "complete-here"
 PIPELINE_OUTCOME_PREFIX = "outcome:"
@@ -267,13 +269,74 @@ def json_schema_violations(value, schema, path="$", limit=50):
              + '：' + error.message) for error in errors[:limit]]
 
 
+def flow_position_keys(graph):
+    keys = [p['key'] for p in graph.get('positions', [])]
+    order = [key for key in graph.get('board_order', []) if key in keys]
+    return order + [key for key in keys if key not in order]
+
+
+def effective_edges(graph):
+    edges = graph.get('edges') or []
+    if graph.get('routing_policy') != PIPELINE_FLOW_ORDER:
+        return edges
+    order = flow_position_keys(graph)
+    done = [state['key'] for state in graph.get('states', []) if state['kind'] == 'done']
+    end = done[0] if len(done) == 1 else PIPELINE_COMPLETE_HERE
+    kinds = {p['key']: p['kind'] for p in graph['positions']}
+    configured = {(e['from'], e.get('when') or 'completed') for e in edges}
+    defaults = []
+    for key, target in zip(order, [*order[1:], end]):
+        condition = 'approved' if kinds[key] == 'approval' else 'completed'
+        if (key, condition) not in configured and (key, 'always') not in configured:
+            defaults.append({'from': key, 'to': target, 'when': condition})
+    return [*edges, *defaults]
+
+
+def match_route(edges, policy, status, route=""):
+    exception = "exception" if status in ("failed", "blocked") else ""
+    if policy in STATUS_ROUTING_POLICIES:
+        if status == "completed":
+            outcome = PIPELINE_OUTCOME_PREFIX + route if route else ""
+            conditions = (outcome, "completed", "always")
+        elif status in ("failed", "blocked", "needs_human", *PIPELINE_APPROVAL_DECISIONS):
+            conditions = (status, exception)
+        else:
+            return None
+    else:
+        conditions = (route, status, exception, "always")
+    for value in conditions:
+        if not value:
+            continue
+        match = next((item for item in edges
+                      if str(item.get("when") or "completed") == value), None)
+        if match is not None:
+            return match
+    return None
+
+
+def missing_route_targets(graph):
+    if graph.get('routing_policy') != PIPELINE_FLOW_ORDER:
+        return {}
+    names = {item['key']: item['name'] for item in graph['positions']}
+    live = {*names, *(s['key'] for s in graph.get('states', [])), PIPELINE_WAIT_FOR_INPUT, PIPELINE_COMPLETE_HERE}
+    return {edge['from']: names[edge['from']] for edge in graph['edges']
+            if edge['from'] in names and edge['to'] not in live}
+
+
+def check_route_targets(graph):
+    missing = missing_route_targets(graph)
+    if missing:
+        raise ContractError('请重新设置这些岗位的工作下游，原目标已不存在：' + '、'.join(missing.values()))
+
+
 def normalize_pipeline_definition(value, *, allow_empty_positions=False):
     value = _object(value, "智能体团队定义")
     if "standards" in value:
         raise ContractError("团队规范请使用单个 team_standard 文本字段")
     status_first = "routing_policy" in value
-    if status_first and value["routing_policy"] != PIPELINE_STATUS_FIRST:
+    if status_first and value["routing_policy"] not in STATUS_ROUTING_POLICIES:
         raise ContractError("智能体团队流转规则版本无效")
+    ordered = value.get("routing_policy") == PIPELINE_FLOW_ORDER
     positions, position_keys = [], set()
     for raw in value.get("positions") or []:
         item = _object(raw, "岗位")
@@ -350,7 +413,8 @@ def normalize_pipeline_definition(value, *, allow_empty_positions=False):
         source, target = _key(item.get("from"), "上游岗位"), _key(item.get("to"), "下游环节")
         wait_here = status_first and target == PIPELINE_WAIT_FOR_INPUT and position_kinds.get(source) == "employee"
         complete_here = status_first and target == PIPELINE_COMPLETE_HERE
-        if source not in position_keys or (target not in route_keys and not wait_here and not complete_here) or source == target:
+        dangling_draft = ordered and allow_empty_positions and target not in (PIPELINE_WAIT_FOR_INPUT, PIPELINE_COMPLETE_HERE)
+        if source not in position_keys or (target not in route_keys and not wait_here and not complete_here and not dangling_draft) or source == target:
             raise ContractError("交接关系引用了无效环节")
         limit = 120 + len(PIPELINE_OUTCOME_PREFIX) if status_first else 120
         when = _text(item.get("when"), "交接条件", required=False, limit=limit)
@@ -385,22 +449,23 @@ def normalize_pipeline_definition(value, *, allow_empty_positions=False):
                 raise ContractError("待配置字段必须是原岗位可见的任务配置")
             edge["configuration_fields"] = fields.copy()
         edges.append(edge)
-    targets = {edge["to"] for edge in edges if edge["to"] in position_keys}
-    starts = [item["key"] for item in positions if item["key"] not in targets]
-    if positions and not starts:
-        starts = [positions[0]["key"]]
-    if len(starts) > 1:
-        raise ContractError("智能体团队必须有且只有一个起点")
-    reachable, pending = set(), starts.copy()
-    while pending:
-        current = pending.pop()
-        if current in reachable:
-            continue
-        reachable.add(current)
-        pending.extend(edge["to"] for edge in edges
-                       if edge["from"] == current and edge["to"] in position_keys)
-    if reachable != position_keys:
-        raise ContractError("智能体团队存在无法到达的岗位")
+    if not ordered:
+        targets = {edge["to"] for edge in edges if edge["to"] in position_keys}
+        starts = [item["key"] for item in positions if item["key"] not in targets]
+        if positions and not starts:
+            starts = [positions[0]["key"]]
+        if len(starts) > 1:
+            raise ContractError("智能体团队必须有且只有一个起点")
+        reachable, pending = set(), starts.copy()
+        while pending:
+            current = pending.pop()
+            if current in reachable:
+                continue
+            reachable.add(current)
+            pending.extend(edge["to"] for edge in edges
+                           if edge["from"] == current and edge["to"] in position_keys)
+        if reachable != position_keys:
+            raise ContractError("智能体团队存在无法到达的岗位")
     result = {"schema": "runteams.pipeline/v1", "positions": positions, "edges": edges}
     if "board_order" in value:
         order = value["board_order"]
@@ -409,7 +474,7 @@ def normalize_pipeline_definition(value, *, allow_empty_positions=False):
             raise ContractError("看板顺序只能包含已有岗位和状态，每列限一次")
         result["board_order"] = order.copy()
     if status_first:
-        result["routing_policy"] = PIPELINE_STATUS_FIRST
+        result["routing_policy"] = value["routing_policy"]
     if states:
         result["states"] = states
     if parameters:
@@ -426,11 +491,10 @@ def normalize_pipeline_definition(value, *, allow_empty_positions=False):
 
 
 def repair_pipeline_definition(value, drop_keys=None):
-    """Drop routing that still points at removed positions, then normalize.
+    """Clean removed positions and parameter references.
 
-    Position deletion must clear 工作下游 / 参数岗位引用. Remaining custom
-    edges are kept when they still form a valid graph; otherwise the chain is
-    rebuilt so the pipeline stays runnable.
+    Ordered drafts retain missing explicit destinations for the author to fix.
+    Legacy graphs retain their historical chain repair.
     """
     value = dict(value or {})
     drop = {str(key).strip() for key in (drop_keys or []) if str(key or "").strip()}
@@ -443,7 +507,7 @@ def repair_pipeline_definition(value, drop_keys=None):
         for item in list(value.get("states") or [])
         if str(item.get("key") or "").strip()
     }
-    if value.get("routing_policy") == PIPELINE_STATUS_FIRST:
+    if value.get("routing_policy") in STATUS_ROUTING_POLICIES:
         route_live.update((PIPELINE_WAIT_FOR_INPUT, PIPELINE_COMPLETE_HERE))
     edges, seen = [], set()
     for raw in value.get("edges") or []:
@@ -451,7 +515,7 @@ def repair_pipeline_definition(value, drop_keys=None):
             continue
         source = str(raw.get("from") or "").strip()
         target = str(raw.get("to") or "").strip()
-        if source not in live or target not in route_live or source == target:
+        if source not in live or (target not in route_live and value.get("routing_policy") != PIPELINE_FLOW_ORDER) or source == target:
             continue
         when = str(raw.get("when") or "completed").strip() or "completed"
         marker = (source, when)
@@ -486,6 +550,8 @@ def repair_pipeline_definition(value, drop_keys=None):
         updated["parameters"] = parameters
     elif "parameters" in updated:
         updated["parameters"] = []
+    if updated.get("routing_policy") == PIPELINE_FLOW_ORDER:
+        return normalize_pipeline_definition(updated, allow_empty_positions=True)
     try:
         return normalize_pipeline_definition(updated)
     except ContractError:
@@ -501,11 +567,8 @@ def repair_pipeline_definition(value, drop_keys=None):
 
 
 def pipeline_order(definition):
-    """Return stable board order; execution follows edges, not array adjacency."""
-    normalized = normalize_pipeline_definition(definition)
-    positions = [item["key"] for item in normalized["positions"]]
-    ordered = [key for key in normalized.get("board_order", []) if key in positions]
-    return ordered + [key for key in positions if key not in ordered]
+    """Return the shared order of positions, excluding state columns."""
+    return flow_position_keys(normalize_pipeline_definition(definition))
 
 
 def normalize_work_result(value):

@@ -75,7 +75,7 @@ def attachment_source(session, attachment_id):
     return read_folder(inputs[0][1])
 
 
-def _team_files(session_id, name):
+def _team_files(session_id, name, *, ordered=True):
     key = 'team-' + digest([session_id, name])[:24]
     path = 'pipelines/team.json'
     return {
@@ -85,7 +85,7 @@ def _team_files(session_id, name):
         'dependencies.lock.json': canonical({'schema': 'runteams.dependencies/2', 'root': key,
             'runtime': {'protocol': 'mcp', 'managed_node': '24'}, 'dependencies': []}),
         path: canonical({'schema': 'runteams.pipeline-source/3', 'key': key, 'employees': [],
-            'pipeline': {'name': name, 'positions': [], 'edges': []}})}
+            'pipeline': {'name': name, 'positions': [], 'edges': [], **({'routing_policy': 'flow-order'} if ordered else {})}})}
 
 
 def _save_team(session_id, scope, files, raw, report):
@@ -190,6 +190,11 @@ def tool(arguments, context):
             files = (_team_files(session['id'], arguments['name'].strip()) if action == 'create_pipeline' else
                 attachment_source(session,arguments['attachment_id']) if action=='import'
                 else decode_files(arguments['files']))
+            if action == 'create_pipeline' and saved.get('source_pipeline_workspace'):
+                from runteams_core.authoring.creator_contracts import tree
+                old = _team_files(session['id'], arguments['name'].strip(), ordered=False)
+                if tree(old)['sha256'] == saved['source_pipeline_workspace']['source_id']:
+                    files = old
             raw = pack(files)
             report = inspect_source(raw)
             if report['pipelines'] == 1 and strict_json(files['project.json'])['schema'] == 'runteams.creator-project/2':

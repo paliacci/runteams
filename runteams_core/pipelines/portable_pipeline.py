@@ -133,6 +133,8 @@ def verified_pipeline_asset(value):
     positions = {row['key'] for row in [*pipeline['positions'], *pipeline.get('states', [])]}
     if any(row['start_column_key'] not in positions for row in validate_templates(value.get(FIELD, []), 'pipeline')):
         raise ContractError('资产自动化模板引用了智能体团队未提供的起始岗位。')
+    from runteams_core.foundation.contracts import check_route_targets
+    check_route_targets(pipeline)
     validate_pipeline_bindings(pipeline, {
         ref: [entry['package_key'] for entry in asset['employee']['skill_refs']]
         for ref, asset in by_ref.items()})

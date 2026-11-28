@@ -391,7 +391,7 @@
           "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,79}$"}
         },
         "routing_policy": {
-          "const": "status-first"
+          "enum": ["status-first", "flow-order"]
         },
         "name": {
           "type": "string",

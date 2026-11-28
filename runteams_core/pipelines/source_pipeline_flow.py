@@ -14,7 +14,7 @@ import tempfile
 from runteams_core.pipelines import source_pipeline_work as work, source_pipeline_control as control
 from runteams_core.work import workflow_policy
 from runteams_core.foundation.contracts import (
-    ContractError, PIPELINE_COMPLETE_HERE, PIPELINE_STATUS_FIRST, PIPELINE_WAIT_FOR_INPUT, normalize_work_result,
+    ContractError, PIPELINE_COMPLETE_HERE, PIPELINE_STATUS_FIRST, STATUS_ROUTING_POLICIES, effective_edges, PIPELINE_WAIT_FOR_INPUT, normalize_work_result,
 )
 from runteams_core.authoring.creator_contracts import canonical, digest
 from runteams_core.storage.repository import utc_now
@@ -297,9 +297,9 @@ def payload_for(core, connection, frozen, role, extra=None):
     stage['feedback_configuration_fields'] = _feedback_configuration_fields(context)
     stage['handoff_owner'] = 'host_after_acceptance'
     graph = context['asset']['pipeline']
-    outgoing = [edge for edge in graph['edges'] if edge['from'] == key]
+    outgoing = [edge for edge in effective_edges(graph) if edge['from'] == key]
     in_place = {PIPELINE_WAIT_FOR_INPUT, PIPELINE_COMPLETE_HERE}
-    if graph.get('routing_policy') != PIPELINE_STATUS_FIRST:
+    if graph.get('routing_policy') not in STATUS_ROUTING_POLICIES:
         in_place.remove(PIPELINE_COMPLETE_HERE)
     stage['downstream_positions'] = [edge['to'] for edge in outgoing if edge['to'] not in in_place]
     destinations = {target['key']: target for target in graph['positions'] + graph.get('states', [])}
@@ -422,7 +422,7 @@ def _require_input_contract(request):
 
 
 def approval_decisions(graph, position):
-    return [edge.get('when') or 'completed' for edge in graph['edges'] if edge['from'] == position]
+    return [edge.get('when') or 'completed' for edge in effective_edges(graph) if edge['from'] == position]
 
 
 def _approval_request(value, graph, position):
@@ -501,7 +501,7 @@ def _result(package, context, result):
         from runteams_core.work.work_ledger import WorkLedger
         graph = (context.get('asset') or {}).get('pipeline', {})
         edge = WorkLedger._matching_edge(graph, context.get('position_key'), value)
-        material_wait = (value['status'] == 'completed' and graph.get('routing_policy') == PIPELINE_STATUS_FIRST
+        material_wait = (value['status'] == 'completed' and graph.get('routing_policy') in STATUS_ROUTING_POLICIES
                          and edge and edge['to'] == PIPELINE_WAIT_FOR_INPUT)
         if (value['status'] not in ('blocked', 'needs_human') and not material_wait) or value.get('setup_required'):
             raise ContractError('只有等待人工回答的岗位结果可以提交反馈选项。')
@@ -701,7 +701,7 @@ def _recheck_submission(core, connection, frozen, result):
 def _check_downstream(core, connection, frozen, result):
     definition = frozen['pipeline_work']['asset']['pipeline']; key = frozen['pipeline_work']['position_key']
     edge = None if result['output'].get('quality_feedback') else core._matching_edge(definition, key, result)
-    if (edge and definition.get('routing_policy') == PIPELINE_STATUS_FIRST and not result.get('approval_request')
+    if (edge and definition.get('routing_policy') in STATUS_ROUTING_POLICIES and not result.get('approval_request')
             and any(p['key'] == edge['to'] and p['kind'] == 'approval' for p in definition['positions'])):
         raise ApprovalBriefMissing(edge['to'], approval_decisions(definition, edge['to']))
     if edge and edge['to'] in {p['key'] for p in definition['positions'] if p['kind'] == 'employee'}:
@@ -864,7 +864,7 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
     states = {s['key']: s['kind'] for s in definition.get('states', [])}
     if target in states:
         if (states[target] == 'pool' and result['status'] == 'needs_human'
-                and definition.get('routing_policy') == PIPELINE_STATUS_FIRST):
+                and definition.get('routing_policy') in STATUS_ROUTING_POLICIES):
             frozen['pipeline_waiting'] = {'kind': 'result', 'state': 'needs_human',
                 'position_key': frozen['pipeline_work']['position_key'],
                 'source_run_id': run_id, 'result': result}
@@ -926,7 +926,7 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
 def _follow_edge(core, connection, row, frozen, edge, result, run_id):
     definition = frozen['pipeline_work']['asset']['pipeline']
     target = edge['to']
-    if target == PIPELINE_COMPLETE_HERE and definition.get('routing_policy') == PIPELINE_STATUS_FIRST:
+    if target == PIPELINE_COMPLETE_HERE and definition.get('routing_policy') in STATUS_ROUTING_POLICIES:
         _lineage(connection, frozen, target, run_id, result)
         _save(core, connection, row, frozen, 'completed')
         core.repository.event('workflow_run:' + str(row['id']), 'workflow.completed',
@@ -1024,7 +1024,7 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None):
                 (state, canonical({**result, 'transport_status': status,'report_references':(submitted or {}).get('reports',[])}).decode(), utc_now(), frozen['employee_run_id']))
         definition = frozen['pipeline_work']['asset']['pipeline']; key = frozen['pipeline_work']['position_key']
         edge = core._matching_edge(definition, key, result) if submitted and not result['output'].get('quality_feedback') else None
-        if edge and edge['to'] == PIPELINE_WAIT_FOR_INPUT and definition.get('routing_policy') == PIPELINE_STATUS_FIRST:
+        if edge and edge['to'] == PIPELINE_WAIT_FOR_INPUT and definition.get('routing_policy') in STATUS_ROUTING_POLICIES:
             frozen['pipeline_waiting'] = wait_for_input(
                 frozen, key, result, frozen['employee_run_id'], edge.get('configuration_fields', ()))
             _save(core, connection, row, frozen, 'needs_human', key)

@@ -84,4 +84,6 @@ def source_upstream_issues(ref, revision, files, asset):
 def check_source_upstream(ref, revision, files):
     from runteams_core.authoring.creator_contracts import strict_json
     asset = strict_json(files[ref['pipeline_source']])
+    from runteams_core.foundation.contracts import check_route_targets
+    check_route_targets(asset['pipeline'])
     pipeline_dependency_contracts.require_upstream(source_upstream_issues(ref, revision, files, asset))

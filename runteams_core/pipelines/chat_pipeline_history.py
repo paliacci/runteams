@@ -2,6 +2,7 @@
 import logging
 import re
 
+from runteams_core.foundation.contracts import effective_edges
 from runteams_core.authoring.creator_contracts import strict_json
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines import pipeline_employee_dependencies
@@ -42,7 +43,7 @@ def _positions(reference, revision, files, asset):
 
 def _routes(graph):
     routes = {}
-    for edge in graph.get('edges', ()):
+    for edge in effective_edges(graph):
         routes.setdefault(edge['from'], []).append(edge)
     return routes
 

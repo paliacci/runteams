@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),test=require('node:test'),vm=require('node:vm');
 const source=fs.readFileSync('web/ui/source-pipelines.js','utf8');
-const code=source.slice(source.indexOf(' function composeDraft('),source.indexOf(' const workUpdateOwner='));
+const code=source.slice(source.indexOf(' function warnRoutingIssues('),source.indexOf(' async function control('))+source.slice(source.indexOf(' function composeDraft('),source.indexOf(' const workUpdateOwner='));
 function fixture(){
  const s={data:{runtime:{status:'running'}},reference:{source_id:'fixture'},composer:null},calls=[],saved=new Map(),frames=[],timers=new Map();let now=0,nextTimer=0;
  const nodes=[{id:'source_pipeline_title',value:''},{id:'source_pipeline_parameter',value:''},{id:'source_pipeline_json',value:''}];

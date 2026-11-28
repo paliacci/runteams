@@ -4,6 +4,7 @@ from collections import Counter
 import json
 import logging
 
+from runteams_core.foundation.contracts import effective_edges
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.identity.work_identity import principal
 from runteams_core.pipelines import pipeline_references, source_pipeline_settings as settings
@@ -202,7 +203,7 @@ def _work_impact(row, definition):
     waiting = frozen.get('pipeline_waiting') or {}
     key = frozen['pipeline_work']['position_key']
     position = next((item for item in definition['positions'] if item['key'] == key), None)
-    if pipeline.get('routing_policy') != definition.get('routing_policy'):
+    if control.retain_task_routing(pipeline, definition):
         effect = 'retain_old_routing'
     elif waiting.get('kind') == 'approval' and (position is None or position['kind'] != 'approval'):
         effect = 'approval_requires_compatible_position'
@@ -225,8 +226,8 @@ def _definition_changes(previous, candidate):
     new = {item['key']: item for item in [*candidate.get('positions', ()), *candidate.get('states', ())]}
     edited = [key for key in sorted(old.keys() & new.keys()) if old[key] != new[key]]
     routes = [key for key in sorted(old.keys() | new.keys())
-              if [edge for edge in previous.get('edges', ()) if edge['from'] == key] !=
-                 [edge for edge in candidate.get('edges', ()) if edge['from'] == key]]
+              if [edge for edge in effective_edges(previous) if edge['from'] == key] !=
+                 [edge for edge in effective_edges(candidate) if edge['from'] == key]]
     return {'added': sorted(new.keys() - old.keys()), 'removed': sorted(old.keys() - new.keys()),
             'edited': edited, 'routes_changed_from': routes,
             'routing_policy_changed': previous.get('routing_policy') != candidate.get('routing_policy')}
