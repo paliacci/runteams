@@ -63,7 +63,7 @@
     border-bottom-color: var(--workspace-divider) !important;
   }
 
-  #rgBody[data-workspace-palette] > :is(#rgRail, #rgWorkspaceTabs),
+  #rgBody[data-workspace-palette] > #rgRail,
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer,
   #rgBody[data-workspace-palette] .conversation-panel-header,
   #rgBody[data-workspace-palette] .source-pipeline-workspace .core-pipeline-board,
@@ -284,12 +284,12 @@
   background: transparent;
 }
 
-#rgBody[data-workspace-theme] .workspace-tab:not(.on) {
+#rgBody[data-workspace-theme="mist-lake"] .workspace-tab:not(.on) {
   background: var(--workspace-inactive-tab);
   border-radius: 8px;
 }
 
-#rgBody[data-workspace-theme] .workspace-tab:not(.on):is(:hover, :focus-within) {
+#rgBody[data-workspace-theme="mist-lake"] .workspace-tab:not(.on):is(:hover, :focus-within) {
   background: var(--workspace-tab-hover);
 }
 
@@ -298,39 +298,25 @@
 }
 
 @media (forced-colors: none) {
-  /* Paint around the selected tab so the original wallpaper stays aligned
-     through its opening, including when the tab list scrolls horizontally. */
   #rgBody[data-workspace-theme="asset"] > #rgWorkspaceTabs {
     overflow: clip;
-    --tab-bar-fill: var(--surface);
+    --tab-bar-fill: var(--canvas);
   }
 
+  /* Anchor the opening to the scrollable content, even when the selected
+     tab is several viewport widths away. The outline paints the shell padding. */
   #rgBody[data-workspace-theme="asset"] #rgWorkspaceTabs .workspace-tabs-scroll {
-    isolation: isolate;
-    box-shadow: 0 0 0 100vmax var(--tab-bar-fill);
+    background: linear-gradient(to right,
+      var(--tab-bar-fill) var(--tab-start, 0px), transparent var(--tab-start, 0px) var(--tab-end, 0px),
+      var(--tab-bar-fill) var(--tab-end, 0px)) local;
+    outline: 100vmax solid var(--tab-bar-fill);
   }
 
-  #rgBody[data-workspace-theme="asset"] #rgWorkspaceTabs:not(:has(.workspace-tab.on)) {
-    background: var(--tab-bar-fill);
-  }
-
-  #rgBody[data-workspace-theme="asset"] #rgWorkspaceTabs .workspace-tab.on.dragging {
-    z-index: auto;
-  }
-
-  #rgBody[data-workspace-theme="asset"] #rgWorkspaceTabs .workspace-tab.on::after {
-    display: block;
-    inset: 0 0 -4px;
-    width: auto;
-    height: auto;
-    z-index: -1;
-    border-radius: inherit;
-    box-shadow: 0 0 0 100vmax var(--tab-bar-fill);
-  }
-
-  #rgBody[data-workspace-palette] > #rgWorkspaceTabs {
-    --workspace-inactive-tab: var(--surface-selected);
-    --workspace-tab-hover: var(--surface-hover);
+  #rgBody[data-workspace-theme="asset"] #rgWorkspaceTabs .workspace-tab.on {
+    background:
+      radial-gradient(circle at bottom right, transparent 9.5px, var(--tab-bar-fill) 10px) top left / 10px 10px no-repeat,
+      radial-gradient(circle at bottom left, transparent 9.5px, var(--tab-bar-fill) 10px) top right / 10px 10px no-repeat;
+    border-radius: 0;
   }
 
   #rgBody[data-workspace-palette] > #rgWorkspaceTabs .workspace-tab.on[data-workspace-contrast] {
@@ -341,13 +327,11 @@
     color: inherit;
   }
 
-  #rgBody[data-workspace-palette] #rgWorkspaceTabs .workspace-tab:not(.on):is(:hover, :focus-within) {
-    color: var(--text-secondary);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--workspace-palette-seed) 34%, transparent);
-  }
+
 }
 
-#rgBody[data-workspace-theme] .workspace-tab::before,
+#rgBody[data-workspace-theme="mist-lake"] .workspace-tab::before,
+#rgBody[data-workspace-theme] .workspace-tab.on::before,
 #rgBody[data-workspace-theme] .workspace-tab.on::after,
 #rgBody[data-workspace-theme] .workspace-tab-bridge,
 #rgBody[data-workspace-theme] .workspace-new::before {

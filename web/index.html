@@ -869,6 +869,7 @@ function workspaceTabPointerDown(event,key){
   document.addEventListener("pointercancel",workspaceTabPointerCancel,{once:true});
 }
 function workspaceTabRefreshDragMetrics(drag){
+  RunTeamsShell.syncTabOpening(drag.list.parentElement);
   drag.currentTabs=[...drag.list.querySelectorAll(":scope > .workspace-tab")];
   drag.tabMetrics=drag.currentTabs.filter(item=>item!==drag.tab).map(item=>{const rect=item.getBoundingClientRect();return {tab:item,left:rect.left,right:rect.right,center:rect.left+rect.width/2};});
 }
@@ -915,6 +916,7 @@ function workspaceTabPointerCancel(){
 function workspaceTabPointerCleanup(){
   const drag=_workspaceTabDrag;
   try{if(drag?.tab?.hasPointerCapture?.(drag.pointerId))drag.tab.releasePointerCapture(drag.pointerId);}catch(e){}
+  if(drag?.list)RunTeamsShell.syncTabOpening(drag.list.parentElement);
   drag?.ghost?.remove();
   if(drag?.frame)cancelAnimationFrame(drag.frame);
   document.removeEventListener("pointermove",workspaceTabPointerMove);document.removeEventListener("pointerup",workspaceTabPointerUp);document.removeEventListener("pointercancel",workspaceTabPointerCancel);document.body.classList.remove("workspace-tabs-dragging");

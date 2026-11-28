@@ -195,6 +195,14 @@
     if (scroller.scrollLeft !== before) event.preventDefault();
   }
 
+  function syncTabOpening(scroller) {
+    if (!scroller) return;
+    const tab = scroller.querySelector('.workspace-tab.on')?.getBoundingClientRect();
+    const start = tab ? tab.left - scroller.getBoundingClientRect().left + scroller.scrollLeft : 0;
+    scroller.style.setProperty('--tab-start', start + 'px');
+    scroller.style.setProperty('--tab-end', (start + (tab?.width || 0)) + 'px');
+  }
+
   function syncWindowTabs() {
     const scroller = global.document?.querySelector('#rgWorkspaceTabs .workspace-tabs-scroll');
     const prior = tabsScrollState;
@@ -218,6 +226,7 @@
       else if (item.right > viewport.right) scroller.scrollLeft += item.right - viewport.right + 10;
     };
     syncLabels();
+    syncTabOpening(scroller);
     if (!preserveScroll) revealActive();
     let viewportWidth = scroller.clientWidth;
     global.document.fonts?.ready.then(() => {
@@ -226,6 +235,7 @@
     if (global.ResizeObserver) {
       tabsObserver = new ResizeObserver(entries => {
         syncLabels();
+        syncTabOpening(scroller);
         if (entries.some(entry => entry.target === scroller) && scroller.clientWidth !== viewportWidth) {
           viewportWidth = scroller.clientWidth;
           if (!preserveScroll) revealActive();
@@ -371,7 +381,7 @@
   }
 
   function accountEntry({icon,...options}){if(typeof global.RunTeamsHost.shell.entry==='function')return global.RunTeamsHost.shell.entry({icon,...options});return `<div class="railfoot-wrap rail-settings-entry">${navigationItem({label:'设置',labelKey:'shell.settingsTitle',icon:icon('settings'),action:"openSettingsPage('general',{returnFocus:this})",className:'rail-settings-button'})}</div>`;}
-  global.RunTeamsShell = Object.freeze({navigationItem, historyActions, commandShortcut, settingsToolbar, modeTabs, moveMode, moveWindowTab, topActions, collapsedActions, syncHistoryControls, recordNavigation, goHistory, setHistoryGuard, trashEntry, footer, accountEntry, windowTabs, patchWindowTabs, syncWindowTabs, scrollWindowTabs, workspaceHeading, headerAction, pageHeader, frame, patchSections});
+  global.RunTeamsShell = Object.freeze({navigationItem, historyActions, commandShortcut, settingsToolbar, modeTabs, moveMode, moveWindowTab, topActions, collapsedActions, syncHistoryControls, recordNavigation, goHistory, setHistoryGuard, trashEntry, footer, accountEntry, windowTabs, syncTabOpening, patchWindowTabs, syncWindowTabs, scrollWindowTabs, workspaceHeading, headerAction, pageHeader, frame, patchSections});
   if (global.history && global.location) {
     navigationState();
     global.addEventListener('popstate', handleHistoryChange);
