@@ -103,7 +103,7 @@
 <script src="/vendor/lottie-light.min.js?v=5.13.0"></script>
 <script src="/ui/pipeline-status-motion.js?v=20261104"></script>
 <script src="/ui/header-status.js?v=shared-header-20261104.employee-task-status-only-20261105"></script>
-<script src="/ui/source-pipelines.js?v=visible-employees.route-receipt.board-first.pipeline-chat-motion-20261121.inline-activity.object-urls.owned-chats.canonical.short8.version-check.2.asset-missing-1.missing-art-2.header-mode"></script>
+<script src="/ui/source-pipelines.js?v=visible-employees.route-receipt.board-first.pipeline-chat-motion-20261121.inline-activity.object-urls.owned-chats.canonical.short8.version-check.2.asset-missing-1.missing-art-2.mode-before-drawer"></script>
 <script src="/ui/configuration-fields.js?v=task-revenuecat-20261106.configuration-autosave.silent-autosave.credential-filename.credential-selection.shared-credential-controls.credential-configured-field.explicit-credential-entry.direct-secret-input.reveal-saved-credential.masked-credential-edit.shared-config-input-style.asset-guide-polish-1"></script>
 <script src="/ui/configuration-form.js?v=shared-configuration-form-20261106.4.configuration-autosave.2.silent-autosave"></script>
 <script src="/ui/source-pipeline-panels.js?v=footer-order-20261120.inline-activity.shared-toolbar.market-states.chat-setup-2.role-empty.first-stage.stable-drawer.description.placement.remove-step.drawer.team-members.header-mode"></script>
@@ -7173,7 +7173,8 @@ function conversationEmployeeSessionControl(panel=S.conversationPanel){
 
 function conversationPanelHeaderControls(panel){
  if(panel?.loading||panel?.error||!RunTeamsAssetOverview.employeeEligible(panel))return '';
- return `<div class="conversation-panel-controls">${RunTeamsAssetOverview.trigger()}</div>`;
+ const mode=RunTeamsHost.assets.employeeCreationModeControl?.(panel,RunTeamsEmployeeDirectory.forPanel(panel))||'';
+ return `<div class="conversation-panel-controls">${mode}${RunTeamsAssetOverview.trigger()}</div>`;
 }
 
 function conversationPanelHeader(panel=S.conversationPanel,controls=""){
@@ -7189,8 +7190,7 @@ function conversationPanelHeader(panel=S.conversationPanel,controls=""){
   const titleKey=displayWorker?.name?'':title==='新对话'?'shell.newChat':title==='员工'&&panel.kind==='employee_design'&&panel.context?.creator_local_source_id&&!panel.identity?.name?'conversationContext.employeeLabel':'';
   const titleAttributes=` title="${esc(title)}"${titleKey?` data-app-i18n-title="${titleKey}"${canRename?'':` data-app-i18n="${titleKey}"`}`:''}${canRename?` role="button" tabindex="0" onclick="editCoreEmployeeHeaderName(event)" onkeydown="conversationPanelNameTriggerKeydown(event)"`:""}`;
   const status=workerConversation&&(panel.messages?.length||!conversationEmployeeGuidance(panel)?.loading)?employeeDeskNowMarkup(workerId):"";
-  const mode=workerConversation&&!panel.error&&!panel.debug_preview?RunTeamsHost.assets.employeeCreationModeControl?.(panel,entry)||'':'';
-  const heading=RunTeamsShell.workspaceHeading(title,titleAttributes,conversationEmployeeSessionControl(panel)+status+mode,canRename);
+  const heading=RunTeamsShell.workspaceHeading(title,titleAttributes,conversationEmployeeSessionControl(panel)+status,canRename);
   return RunTeamsShell.pageHeader(contextIcon+heading,controls,workerConversation);
 }
 function currentPageContext(){
