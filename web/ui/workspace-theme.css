@@ -272,13 +272,15 @@
   background: transparent;
 }
 
-#rgBody[data-workspace-theme] > :is(#rgWorkspaceTabs, #rgPipelineHead) {
+#rgBody[data-workspace-theme] > #rgPipelineHead {
   background: var(--workspace-header);
 }
 
+#rgBody[data-workspace-theme] > #rgWorkspaceTabs,
+#rgBody[data-workspace-theme] > #rgWorkspaceTabs .workspace-tabs,
 #rgBody[data-workspace-theme].conversation-drawer-under-header > #rgPipelineHead,
 #rgBody[data-workspace-theme].source-pipeline-layout > #rgPipelineHead,
-#rgBody[data-workspace-theme] :is(.workspace-tabs, #rgPipelineHead > .conversation-panel-header) {
+#rgBody[data-workspace-theme] #rgPipelineHead > .conversation-panel-header {
   background: transparent;
 }
 
@@ -299,10 +301,10 @@
   #rgBody[data-workspace-palette] > #rgWorkspaceTabs {
     --workspace-inactive-tab: var(--surface-selected);
     --workspace-tab-hover: var(--surface-hover);
-    /* Fade the shared backing below the labels into the continuing wallpaper. */
-    background:
-      linear-gradient(var(--workspace-palette-scrim) calc(100% - 6px), transparent),
-      linear-gradient(var(--workspace-palette-tint) calc(100% - 6px), transparent);
+  }
+
+  #rgBody[data-workspace-palette] > #rgWorkspaceTabs[data-workspace-contrast] :is(.workspace-tab.on, .workspace-tab.on .workspace-tab-close, .workspace-new:not(:hover)) {
+    color: var(--workspace-local-ink);
   }
 
   #rgBody[data-workspace-palette] #rgWorkspaceTabs .workspace-tab:not(.on):is(:hover, :focus-within) {
