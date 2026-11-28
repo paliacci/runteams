@@ -77,7 +77,7 @@
   const s=prepare(),selection=S.sel;
   if(s.overviewSelection!==selection){s.overviewSelection=selection;queueMicrotask(()=>{if(current()===s&&S.sel===selection)void refresh({silent:s.hasRead});});}
   if(!s.hasRead&&!s.error&&!s.unavailable)return RunTeamsAssetOverview.loadingSection('overview-automation');
-  const disabled=!s.hasRead||s.loading||s.busy||s.unavailable||s.error||!!pending(s);
+  const disabled=!s.hasRead||s.loading||s.busy||s.unavailable||s.error||s.recoveryFailed||!!pending(s);
   const add=RunTeamsAssetOverview.sectionAction(RunTeamsAssetOverview.labels('new','新建'),'RunTeamsEmployeeAutomation.edit()',disabled);
   return RunTeamsAssetOverview.section(copy('pipelineBoard.automation','自动化'),add,automationContent(s)+templateContent(s));
  }
@@ -94,17 +94,26 @@
   const defer=()=>options.background&&scheduleMenuOpen();
   if(!options.silent){s.loading=true;paint();}
   try{
-   if(!RunTeamsWorkState.ready)await RunTeamsWorkState.connect();if(!valid(s))return;
    let t=target();
    if(!s.pipeline&&!t&&!RunTeamsEmployeeDirectory.forPanel(S.conversationPanel)){await RunTeamsEmployeeDirectory.refresh();if(current()!==s)return;t=target();}
    if(!t?.reference){s.error='';s.unavailable=true;return;}
    if(s.reference&&refKey(s.reference)!==refKey(t.reference))throw Error('员工来源已变化，请关闭面板后重新打开。');
    s.reference=t.reference;s.source=t.source;s.storageKey||=operationKey(t);s.unavailable='';
-   const out=await api(endpoint(s)+'?reference='+encodeURIComponent(JSON.stringify(s.reference)),undefined,undefined,{readCurrent:true});if(!valid(s)||defer())return;if(out.error)throw Error(out.error);if(!Array.isArray(out.items)||!Array.isArray(out.skills)||refKey(out.reference)!==refKey(s.reference))throw Error('自动化读取结果无效。');s.items=out.items;s.skills=out.skills;s.followupTargets=out.followup_targets||[];if(s.pipeline){s.positions=out.positions||[];s.startColumn=out.start_column_key;s.pipelineStatus=out.pipeline_status;}s.reference=out.reference;s.error='';s.unavailable=!!out.unavailable;s.hasRead=true;
+   const reading=api(endpoint(s)+'?reference='+encodeURIComponent(JSON.stringify(s.reference)),undefined,undefined,{readCurrent:true});
+   const [out]=await Promise.all([reading,readRecovery(s)]);
+   if(!valid(s)||defer())return;if(out.error)throw Error(out.error);if(!Array.isArray(out.items)||!Array.isArray(out.skills)||refKey(out.reference)!==refKey(s.reference))throw Error('自动化读取结果无效。');s.items=out.items;s.skills=out.skills;s.followupTargets=out.followup_targets||[];if(s.pipeline){s.positions=out.positions||[];s.startColumn=out.start_column_key;s.pipelineStatus=out.pipeline_status;}s.reference=out.reference;s.error='';s.unavailable=!!out.unavailable;s.hasRead=true;
    if(!S.localLibrary&&!s.unavailable&&(!options.background||!s.templates))await readTemplates(s);
   }
   catch(e){if(valid(s)&&!defer()){s.error=e.message||'自动化暂时无法读取。';}}
   finally{s.loading=false;if(current()===s&&!defer())paint();}
+ }
+
+ async function readRecovery(s){
+  try{if(!RunTeamsWorkState.ready)await RunTeamsWorkState.connect();if(valid(s))s.recoveryFailed=false;}
+  catch{if(valid(s))s.recoveryFailed=true;}
+ }
+ async function retryRecovery(){
+  const s=current();if(!s)return;await readRecovery(s);if(current()===s)paint();
  }
 
  async function readTemplates(s){
@@ -120,7 +129,7 @@
  const templateButton=index=>document.querySelector(`${drawerSelector} [data-template-review="${Number(index)}"]`);
  function templateContent(s){
   if(!s.templates?.length&&!s.templateReadError)return '';
-  const disabled=s.templateReadError||s.loading||s.busy||s.error||s.unavailable||!!pending(s);
+  const disabled=s.templateReadError||s.loading||s.busy||s.error||s.unavailable||s.recoveryFailed||!!pending(s);
   const failure=s.templateReadError?RunTeamsLoadFailure.markup({variant:'section',title:'无法载入资产模板',
    titleKey:'scheduledAutomation.templatesFailed',labelKey:'employeeHistory.retry',retry:'RunTeamsEmployeeAutomation.refresh()'}):'';
   return `<div class="employee-automation-templates"><h4>${copy('scheduledAutomation.assetTemplates','资产模板')}</h4>
@@ -132,7 +141,7 @@
  }
  async function reviewTemplate(index){
   const s=current(),item=s?.templates?.[index];
-  if(!item||s.templateReadError||s.loading||s.busy||s.error||s.unavailable||pending(s)||s.importedTemplates.has(item.id))return;
+  if(!item||s.templateReadError||s.loading||s.busy||s.error||s.unavailable||s.recoveryFailed||pending(s)||s.importedTemplates.has(item.id))return;
   const revision=s.templateRevision,canImport=s.canImportTemplates;
   const title=canImport?'添加自动化模板':'自动化模板',titleKey=canImport?'scheduledAutomation.addTemplateTitle':'scheduledAutomation.templateTitle';
   const hasInputs=canImport&&(s.pipeline||!!item.skill_key);
@@ -234,7 +243,7 @@
  }
  const vars=name=>`data-app-i18n-vars="${esc(JSON.stringify({name}))}"`;
  function row(item,s){
-  const id=Number(item.id),paused=!item.enabled,latest=item.runs?.[0],disabled=s.loading||s.busy||s.error||s.unavailable||!!pending(s);
+  const id=Number(item.id),paused=!item.enabled,latest=item.runs?.[0],disabled=s.loading||s.busy||s.error||s.unavailable||s.recoveryFailed||!!pending(s);
   const enabled=paused?copy('automationList.paused','已暂停'):copy('automationList.enabled','已启用');
   const statusId='employee-schedule-status-'+id,timeId='employee-schedule-time-'+id,description=`aria-describedby="${statusId}"`;
   const actionKey=paused?'scheduledAutomation.enableFor':'scheduledAutomation.pauseFor';
@@ -271,7 +280,11 @@
    <button type="button" class="btn ghost" onclick="RunTeamsEmployeeAutomation.cancelPending()" ${s.busy?'disabled':''}>${copy('scheduledAutomation.cancelOperation','取消操作')}</button>
   </div>`:'';
   const paused=s.pipeline&&s.hasRead&&s.pipelineStatus!=='running'?`<p class="help" data-app-i18n="scheduledAutomation.pipelinePaused">智能体团队已暂停，自动化暂时不会开始新工作。</p>`:'';
-  return recovery+paused+content;
+  const recoveryFailure=s.recoveryFailed&&s.hasRead&&!s.unavailable?RunTeamsLoadFailure.markup({
+   variant:'local',title:'无法核对上次自动化操作',titleKey:'scheduledAutomation.recoveryReadFailed',
+   note:'仍可查看计划和运行记录。',noteKey:'scheduledAutomation.recoveryReadHint',retry:'RunTeamsEmployeeAutomation.retryRecovery()'
+  }):'';
+  return recovery+recoveryFailure+paused+content;
  }
  function commandFailure(message,action){
   if(message==='润色失败，尚未创建。请重试或勾选原文。'||message==='润色结果无效。')return localError('scheduledAutomation.polishFailed','无法润色任务说明。请重试，或选择使用原文。');
@@ -282,7 +295,7 @@
  }
  function notify(error,kind='err'){toast(error.message,kind,error.detailKey);}
  async function command(action,item=null,value=null){
-  const s=current(),t=target();if(!s||!s.reference||!s.storageKey||!t?.reference||refKey(t.reference)!==refKey(s.reference)||s.busy||pending(s))return false;
+  const s=current(),t=target();if(!s||!s.reference||!s.storageKey||!t?.reference||refKey(t.reference)!==refKey(s.reference)||s.busy||s.recoveryFailed||pending(s))return false;
   const request={operation_id:crypto.randomUUID(),action,reference:s.reference,id:item?.id??null,expected_revision:item?.revision??null,value};
   try{RunTeamsWorkState.setItem(pendingKey(s),JSON.stringify({operation_id:request.operation_id}));}catch(_){
    const error=localError('scheduledAutomation.receiptFailed','无法在本机保存操作记录。请检查储存空间后重试。');
@@ -386,7 +399,7 @@
  function field(name){return document.getElementById('employee_schedule_'+name);}
  function formCurrent(f=form){return !!f&&form===f&&valid(f.owner)&&document.getElementById('modalHost')===f.element;}
  function edit(id=0){
-  const s=current(),item=id?find(id):null;if(!s||!s.hasRead||s.loading||s.busy||s.error||s.unavailable||pending(s)||!s.reference||id&&!item)return;
+  const s=current(),item=id?find(id):null;if(!s||!s.hasRead||s.loading||s.busy||s.error||s.unavailable||s.recoveryFailed||pending(s)||!s.reference||id&&!item)return;
   const schedule=item?.schedule||{},kind=item?.schedule_kind||'daily',payload=item?.payload||{};
   const objective=payload.original_objective??payload.objective??'';
   const targets=[...(s.followupTargets||[])],saved=payload.parameters||{};
@@ -557,7 +570,7 @@
 
   return work?RunTeamsEmployeeConfiguration.openConversation(work,RunTeamsEmployeeDirectory.forPanel(panel)):RunTeamsEmployeeDirectory.settings(t.key);
  }
- window.RunTeamsEmployeeAutomation=Object.freeze({overviewSection,sourceSettings,current,refresh,reviewTemplate,closeTemplate,edit,startChanged,scheduleChanged,taskChanged,toggleSchedule,editOptions,save,action,menu,records,closeRecords,recover,resolve,cancelPending});
+ window.RunTeamsEmployeeAutomation=Object.freeze({overviewSection,sourceSettings,current,refresh,retryRecovery,reviewTemplate,closeTemplate,edit,startChanged,scheduleChanged,taskChanged,toggleSchedule,editOptions,save,action,menu,records,closeRecords,recover,resolve,cancelPending});
  if(typeof setInterval==='function')setInterval(()=>{const s=current();if(s&&!s.unavailable&&!s.busy&&!pending(s)&&!document.querySelector('#modalHost')&&!scheduleMenuOpen())void refresh({silent:true,background:true});},10000);
  window.addEventListener('runteams:business-scope-changed',()=>{state=null;form=null;});
 })();

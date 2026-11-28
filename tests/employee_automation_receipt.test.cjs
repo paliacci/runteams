@@ -50,7 +50,7 @@ function openPanel(changes={}){
   }};
  c.window=c;vm.runInNewContext(script,c);
  const automation=c.RunTeamsEmployeeAutomation;automation.overviewSection();
- return {automation,reads,refreshes:()=>refreshes};
+ return {automation,reads,c,refreshes:()=>refreshes};
 }
 
 test('automation reads the bound employee before the directory has loaded',async()=>{
@@ -58,6 +58,21 @@ test('automation reads the bound employee before the directory has loaded',async
  assert.equal(t.refreshes(),0);
  assert.deepEqual(t.reads,['/api/device/employee-schedules','/api/device/asset-automation-templates']);
  assert.equal(t.automation.current().items[0].id,7);
+});
+test('an unavailable local receipt does not block schedule reads or allow writes',async()=>{
+ const t=openPanel();
+ t.c.RunTeamsWorkState.ready=false;
+ t.c.RunTeamsWorkState.connect=async()=>{throw Error('receipt unavailable');};
+ await t.automation.refresh();
+ assert.equal(t.automation.current().items[0].id,7);
+ assert.equal(t.automation.current().recoveryFailed,true);
+ t.c.RunTeamsWorkState.setItem=()=>assert.fail('Must not write before checking the previous receipt');
+ await t.automation.action(7,'pause');
+ assert.equal(t.reads.length,2);
+ t.c.RunTeamsWorkState.connect=async()=>{t.c.RunTeamsWorkState.ready=true;};
+ await t.automation.retryRecovery();
+ assert.equal(t.automation.current().recoveryFailed,false);
+ assert.equal(t.reads.length,2);
 });
 
 test('automation row waits for the updated revision before enabling actions',()=>{
@@ -70,6 +85,7 @@ test('automation row waits for the updated revision before enabling actions',()=
   ([tag])=>[tag.match(/data-schedule-control="([^"]+)"/)[1],/\sdisabled\b/.test(tag)]);
  assert.deepEqual(disabledControls({loading:true,busy:false}),[['toggle',true],['history',false],['menu',true]]);
  assert.deepEqual(disabledControls({loading:false,error:'Read failed'}),[['toggle',true],['history',false],['menu',true]]);
+ assert.deepEqual(disabledControls({loading:false,recoveryFailed:true}),[['toggle',true],['history',false],['menu',true]]);
  assert.deepEqual(disabledControls({loading:false,busy:false}),[['toggle',false],['history',false],['menu',false]]);
 });
 

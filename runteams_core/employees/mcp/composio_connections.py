@@ -247,6 +247,10 @@ def _dispatch(db, data):
         app_secrets.set_secret('composio', '')
         db.execute('DELETE FROM composio_sessions')
         return {'configured': False, 'revision': ''}
+    if action in ('catalog', 'tools', 'accounts', 'toolkit', 'tool', 'compatible-applications'):
+        # The checked credentials and user are a read snapshot. External reads
+        # don't need the writer lock used to admit changes and executions.
+        db.commit()
     if action in ('catalog', 'tools'):
         query = {'limit': 30, 'include_deprecated': 'false'}
         search = text(data['search'], 200)
@@ -261,7 +265,6 @@ def _dispatch(db, data):
         return page(request(key, 'GET', '/tools', query=query), tool)
     if action == 'compatible-applications':
         required_toolkit = slug(data['toolkit']) if data['toolkit'] else None
-        db.commit()  # Exact metadata reads do not serialize unrelated account mutations.
         return {'items': compatible_applications(
             data['operations'],
             lambda name: toolkit(request(key, 'GET', '/toolkits/' + name)),

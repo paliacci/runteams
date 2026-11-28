@@ -1,8 +1,10 @@
 """Composio wire contracts, scoped credentials and non-replayed external effects."""
+from contextlib import closing
 import copy
 import http.client
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -117,6 +119,19 @@ class ComposioConnectionsTests(unittest.TestCase):
     def test_catalog_and_tools_never_create_session_or_execute(self):
         self.call('tools', revision=self.revision, toolkit='slack', search='', cursor='')
         self.assertFalse(any(path.startswith('/tool_router') for _, path, _ in self.calls))
+
+    def test_remote_reads_release_the_local_writer_lock_before_waiting(self):
+        database = next(Path(self.temp.name).rglob('*.sqlite3'))
+
+        def remote(*args, **kwargs):
+            with closing(sqlite3.connect(database, timeout=0.1)) as writer, writer:
+                writer.execute('BEGIN IMMEDIATE')
+            return self.remote(*args, **kwargs)
+
+        with patch.object(composio, 'request', side_effect=remote):
+            self.assertTrue(self.call('catalog', revision=self.revision, search='', cursor='')['items'])
+            self.assertTrue(self.call('tools', revision=self.revision, toolkit='slack', search='', cursor='')['items'])
+            self.assertTrue(self.call('accounts', revision=self.revision, toolkit='slack')['accounts'])
 
     def body(self):
         return dict(revision=self.revision, toolkit='slack', tool='SLACK_SEND', version='20261113_00',

@@ -1220,8 +1220,19 @@ function accountComposioPaint(state){
 function accountComposioPage(){
  return `<div class="settings-tools" data-mcp-tests="composio"><div class="tools-breadcrumb"><button type="button" class="settings-tools-back" onclick="accountComposioExit()">${toolsCopy('mcpTests','连接与测试')}</button>${ICON('chev')}Composio</div><div id="settingsComposio">${accountComposioContent(accountToolsView().mcpTests.composio)}</div></div>`;
 }
+function accountComposioReadFailure(key,title,retry,retained=false,note=''){
+ return RunTeamsLoadFailure.markup({variant:retained?'local':'section',compact:true,title,
+  titleKey:'settingsTools.'+key,retry,note,noteKey:note?'settingsTools.composioReconnectHint':undefined});
+}
+const composioState='accountToolsView().mcpTests.composio';
+const composioReload=`accountComposioInitialize(${composioState})`;
+function accountComposioListFailure(error,key,title,retry,retained){
+ const changed=['stale_connection','not_configured'].includes(error.code);
+ return accountComposioReadFailure(key,title,changed?composioReload:retry,retained,changed?'API Key 已变化。请重新读取连接。':'');
+}
 function accountComposioContent(state){
  if(state.loading)return `<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio…')}</p>`;
+ if(state.statusError)return `${settingsPageHead('Composio')}${accountComposioReadFailure('composioStatusFailed','无法读取 Composio 连接',composioReload)}`;
  if(state.detail)return accountComposioDetail(state);
  const setup=`<form class="settings-mcp-connection-form" onsubmit="accountComposioSave(event)"><label>Composio API Key<input name="key" type="password" required autocomplete="off" maxlength="8192" placeholder="${state.configured?'••••••••':'API Key'}"></label><p class="settings-footnote">${toolsCopy('composioKeyHint','Key 保存在本机凭据库，应用授权和工具执行由 Composio 云端处理。')}</p><div class="settings-composio-actions"><a class="btn" href="https://dashboard.composio.dev/" target="_blank" rel="noopener noreferrer">${toolsCopy('composioGetKey','获取 API Key')}</a><button class="btn pri" type="submit">${toolsCopy('composioSaveKey','验证并保存')}</button>${state.configured?`<button class="btn" type="button" onclick="accountComposioEdit(false)">${toolsCopy('composioCancel','取消')}</button>`:''}</div><p role="status" data-composio-key-status class="settings-footnote"></p></form>`;
  return `<div class="settings-tools-heading">${settingsPageHead('Composio')}${state.configured?`<button class="btn" onclick="accountComposioEdit(true)">${toolsCopy('composioChangeKey','更换 API Key')}</button>`:''}</div>
@@ -1232,13 +1243,19 @@ function accountComposioContent(state){
 function accountComposioCatalog(state){
  const count=state.total==null?'':`<p class="settings-footnote">${toolsCopy('composioCount','已显示 {shown} / {total} 个应用',{shown:state.items.length,total:state.total})}</p>`;
  return `${count}${state.items.map((item,index)=>`<section class="settings-mcp-connection"><div class="settings-tool-row"><div class="settings-tool-identity"><span class="settings-tool-icon" aria-hidden="true">${esc(item.name.slice(0,1))}</span><div class="settings-tool-copy"><h3 class="settings-tool-name">${esc(item.name)}</h3><p class="settings-tool-description">${esc(item.description)}</p><span class="settings-footnote">${item.tools_count==null?'':toolsCopy('composioToolCount','{count} 个功能',{count:item.tools_count})} · ${item.no_auth?toolsCopy('composioNoAuth','无需应用账号'):item.managed_auth?toolsCopy('composioManaged','支持托管授权'):toolsCopy('composioOwnAuth','需要应用凭据或自有授权配置')}</span></div></div><button class="btn" onclick="accountComposioSelect(${index})">${toolsCopy('composioViewTools','查看功能')}</button></div></section>`).join('')}
- ${state.busy?`<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio…')}</p>`:state.listError?`<p role="alert" class="settings-tools-notice">${esc(state.listError)} <button class="btn" onclick="accountComposioCatalogLoad(accountToolsView().mcpTests.composio,${!!state.items.length})">${toolsCopy('reload','重新读取')}</button></p>`:!state.items.length?`<p class="settings-footnote">${toolsCopy('composioEmpty','没有找到应用，请换个关键词。')}</p>`:''}
- ${state.cursor&&!state.busy?`<button class="btn" onclick="accountComposioCatalogLoad(accountToolsView().mcpTests.composio,true)">${toolsCopy('composioMore','加载更多')}</button>`:''}`;
+ ${state.busy?`<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio…')}</p>`:state.listError?accountComposioListFailure(state.listError,'composioCatalogFailed','无法读取应用目录',`accountComposioCatalogLoad(${composioState},${state.listError.more})`,!!state.items.length):!state.items.length?`<p class="settings-footnote">${toolsCopy('composioEmpty','没有找到应用，请换个关键词。')}</p>`:''}
+ ${state.cursor&&!state.busy&&!state.listError?`<button class="btn" onclick="accountComposioCatalogLoad(accountToolsView().mcpTests.composio,true)">${toolsCopy('composioMore','加载更多')}</button>`:''}`;
 }
 async function accountComposioInitialize(state){
- try{Object.assign(state,await accountComposioRequest(state,'status'));state.error='';}
- catch(error){state.error=error.message;}
- state.loading=false;accountComposioPaint(state);
+ state.loading=true;state.statusError=false;state.detail=null;state.requestGeneration=(state.requestGeneration||0)+1;
+ accountComposioPaint(state);
+ try{
+  const value=await accountComposioRequest(state,'status');
+  if(typeof value.configured!=='boolean'||typeof value.revision!=='string')throw Error();
+  Object.assign(state,value,{error:'',items:[],cursor:'',listError:null,total:null,editKey:false,busy:false});
+ }catch{state.statusError=true;}
+ finally{state.loading=false;accountComposioPaint(state);}
+ if(state.statusError||!accountComposioCurrent(state))return;
  if(state.configured)await accountComposioCatalogLoad(state);
 }
 function accountComposioEdit(edit){const state=accountToolsView().mcpTests.composio;state.editKey=edit;accountComposioPaint(state);}
@@ -1253,7 +1270,7 @@ async function accountComposioSave(event){
 }
 async function accountComposioRemove(button){
  const state=accountToolsView().mcpTests.composio;button.disabled=true;
- try{Object.assign(state,await accountComposioRequest(state,'remove'),{items:[],cursor:'',error:''});accountComposioPaint(state);}
+ try{Object.assign(state,await accountComposioRequest(state,'remove'),{items:[],cursor:'',error:'',busy:false,requestGeneration:(state.requestGeneration||0)+1});accountComposioPaint(state);}
  catch(error){state.error=error.message;accountComposioPaint(state);}
 }
 async function accountComposioCatalogLoad(state,more=false){
@@ -1262,8 +1279,9 @@ async function accountComposioCatalogLoad(state,more=false){
  const paint=()=>{if(!accountComposioCurrent(state)||state.detail)return;const host=document.getElementById('settingsComposioCatalog');if(host){host.innerHTML=accountComposioCatalog(state);globalThis.RunTeamsLocale?.apply(host);}};paint();
  try{const value=await accountComposioRequest(state,'catalog',{search:state.search,cursor:more?state.cursor:''});
   if(state.requestGeneration!==generation)return;
+  if(!Array.isArray(value.items))throw Error();
   state.items=more?[...state.items,...value.items.filter(row=>!state.items.some(old=>old.slug===row.slug))]:value.items;state.cursor=value.next_cursor||'';state.total=value.total_items;
- }catch(error){if(state.requestGeneration===generation)state.listError=error.message;}
+ }catch(error){if(state.requestGeneration===generation)state.listError={code:error.code,more};}
  finally{if(state.requestGeneration===generation){state.busy=false;paint();}}
 }
 function accountComposioSearch(event){event.preventDefault();const state=accountToolsView().mcpTests.composio;state.search=event.currentTarget.elements.search.value.trim();accountComposioCatalogLoad(state);}
@@ -1278,22 +1296,24 @@ function accountComposioDetail(state){
  return `<button type="button" class="settings-tools-back" onclick="accountComposioBack()">${toolsCopy('composioAllApps','返回应用列表')}</button><div class="settings-tools-heading">${settingsPageHead(esc(item.name))}</div><p class="settings-footnote">${esc(item.description)}</p><div id="settingsComposioAccounts">${accountComposioAccountRows(item)}</div><form class="settings-composio-search" onsubmit="accountComposioToolSearch(event)"><input type="search" name="search" aria-label="${esc(toolsText('composioSearchTools','搜索功能'))}" placeholder="${esc(toolsText('composioSearchTools','搜索功能'))}" value="${esc(item.search)}"><button class="btn" type="submit">${toolsCopy('composioSearch','搜索')}</button></form><div id="settingsComposioTools">${accountComposioToolRows(item)}</div>`;
 }
 function accountComposioAccountRows(item){
- return `<div class="settings-composio-accounts"><div class="settings-composio-actions"><button type="button" class="btn" onclick="accountComposioConnect(this)">${toolsCopy('composioConnect','连接账号')}</button><button type="button" class="btn" onclick="accountComposioAccounts(accountToolsView().mcpTests.composio)"${item.accountsLoading?' disabled':''}>${toolsCopy('composioRefresh','刷新授权状态')}</button></div>
- ${item.accountsLoading?`<p class="settings-footnote" role="status">${toolsCopy('composioAccountsLoading','正在读取账号…')}</p>`:item.accountsError?`<p class="settings-tools-notice" role="alert">${esc(item.accountsError)}</p>`:item.accounts.length?`<label>${toolsCopy('composioAccount','测试账号')}<select onchange="accountToolsView().mcpTests.composio.detail.account=this.value"><option value="">${toolsCopy('composioChooseAccount','请选择账号')}</option>${item.accounts.map(row=>`<option value="${esc(row.id)}"${row.status!=='ACTIVE'||row.disabled?' disabled':''}${row.id===item.account?' selected':''}>${esc(row.name)} · ${esc(row.status)}</option>`).join('')}</select></label>`:`<p class="settings-footnote">${item.no_auth?toolsCopy('composioNoAuth','无需应用账号'):toolsCopy('composioNotConnected','尚未连接账号。无需认证的功能可直接测试。')}</p>`}
+ return `<div class="settings-composio-accounts"><div class="settings-composio-actions"><button type="button" class="btn" onclick="accountComposioConnect(this)">${toolsCopy('composioConnect','连接账号')}</button>${item.accountsError&&!item.accountsLoading?'':`<button type="button" class="btn" onclick="accountComposioAccounts(accountToolsView().mcpTests.composio)"${item.accountsLoading?' disabled':''}>${toolsCopy('composioRefresh','刷新授权状态')}</button>`}</div>
+ ${item.accountsLoading?`<p class="settings-footnote" role="status">${toolsCopy('composioAccountsLoading','正在读取账号…')}</p>`:item.accountsError?accountComposioListFailure(item.accountsError,'composioAccountsFailed','无法读取应用账号',`accountComposioAccounts(${composioState})`,false):item.accounts.length?`<label>${toolsCopy('composioAccount','测试账号')}<select onchange="accountToolsView().mcpTests.composio.detail.account=this.value"><option value="">${toolsCopy('composioChooseAccount','请选择账号')}</option>${item.accounts.map(row=>`<option value="${esc(row.id)}"${row.status!=='ACTIVE'||row.disabled?' disabled':''}${row.id===item.account?' selected':''}>${esc(row.name)} · ${esc(row.status)}</option>`).join('')}</select></label>`:`<p class="settings-footnote">${item.no_auth?toolsCopy('composioNoAuth','无需应用账号'):toolsCopy('composioNotConnected','尚未连接账号。无需认证的功能可直接测试。')}</p>`}
  <div data-composio-connect-result role="status">${item.connectError?esc(item.connectError):item.authUrl?`<a class="btn pri" href="${esc(item.authUrl)}" target="_blank" rel="noopener noreferrer">${toolsCopy('composioAuthorize','前往授权')}</a><p class="settings-footnote">${toolsCopy('composioReturn','完成后回到这里，点击刷新授权状态。')}</p>`:''}</div></div>`;
 }
 function accountComposioToolRows(item){
  return `${item.tools.map((row,index)=>`<div class="settings-mcp-tool" data-composio-tool="${esc(row.name)}"><div class="settings-mcp-tool-heading"><div><strong>${esc(row.title)}</strong><p>${esc(row.description)}</p><span class="settings-footnote">${row.no_auth?toolsCopy('composioNoAuth','无需应用账号'):toolsCopy('composioNeedsAccount','需要已授权账号')}</span></div><button type="button" class="btn" aria-expanded="false" aria-controls="composioArgs_${index}" onclick="accountComposioArguments(this,${index})">${toolsCopy('mcpTest','测试')}</button></div><div class="settings-mcp-arguments" id="composioArgs_${index}" hidden></div></div>`).join('')}
- ${item.busy?`<p class="settings-footnote" role="status">${toolsCopy('mcpReading','正在读取工具…')}</p>`:item.toolsError?`<p class="settings-tools-notice" role="alert">${esc(item.toolsError)} <button class="btn" onclick="accountComposioLoadTools(accountToolsView().mcpTests.composio,${!!item.tools.length})">${toolsCopy('reload','重新读取')}</button></p>`:!item.tools.length?`<p class="settings-footnote">${toolsCopy('composioNoTools','没有找到功能，请换个关键词。')}</p>`:''}
- ${item.cursor&&!item.busy?`<button class="btn" onclick="accountComposioLoadTools(accountToolsView().mcpTests.composio,true)">${toolsCopy('composioMore','加载更多')}</button>`:''}`;
+ ${item.busy?`<p class="settings-footnote" role="status">${toolsCopy('mcpReading','正在读取工具…')}</p>`:item.toolsError?accountComposioListFailure(item.toolsError,'composioToolsFailed','无法读取应用功能',`accountComposioLoadTools(${composioState},${item.toolsError.more})`,!!item.tools.length):!item.tools.length?`<p class="settings-footnote">${toolsCopy('composioNoTools','没有找到功能，请换个关键词。')}</p>`:''}
+ ${item.cursor&&!item.busy&&!item.toolsError?`<button class="btn" onclick="accountComposioLoadTools(accountToolsView().mcpTests.composio,true)">${toolsCopy('composioMore','加载更多')}</button>`:''}`;
 }
 async function accountComposioAccounts(state){
  const item=state.detail;if(!item)return;item.accountsLoading=true;
  const paint=()=>{if(!accountComposioCurrent(state)||state.detail!==item)return;const host=document.getElementById('settingsComposioAccounts');if(host){host.innerHTML=accountComposioAccountRows(item);globalThis.RunTeamsLocale?.apply(host);}};paint();
- try{item.accounts=(await accountComposioRequest(state,'accounts',{toolkit:item.slug})).accounts;item.accountsError='';
+ try{const {accounts}=await accountComposioRequest(state,'accounts',{toolkit:item.slug});
+  if(!Array.isArray(accounts))throw Error();
+  item.accounts=accounts;item.accountsError=null;
   if(!item.accounts.some(row=>row.id===item.account&&row.status==='ACTIVE'&&!row.disabled))item.account='';
   if(item.accounts.filter(row=>row.status==='ACTIVE'&&!row.disabled).length===1)item.account=item.accounts.find(row=>row.status==='ACTIVE'&&!row.disabled).id;
- }catch(error){item.accountsError=error.message;item.account='';}
+ }catch(error){item.accountsError={code:error.code};item.account='';}
  finally{item.accountsLoading=false;paint();}
 }
 async function accountComposioConnect(button){
@@ -1308,8 +1328,9 @@ async function accountComposioLoadTools(state,more=false){
  const paint=()=>{if(!accountComposioCurrent(state)||state.detail!==item)return;const host=document.getElementById('settingsComposioTools');const previous=[...host.querySelectorAll('[data-composio-tool]')];host.innerHTML=accountComposioToolRows(item);host.querySelectorAll('[data-composio-tool]').forEach((node,i)=>{if(previous[i]?.dataset.composioTool===node.dataset.composioTool)node.replaceWith(previous[i]);});globalThis.RunTeamsLocale?.apply(host);};paint();
  try{const value=await accountComposioRequest(state,'tools',{toolkit:item.slug,search:item.search,cursor:more?item.cursor:''});
   if(item.requestGeneration!==generation)return;
+  if(!Array.isArray(value.items))throw Error();
   item.tools=more?[...item.tools,...value.items.filter(row=>!item.tools.some(old=>old.name===row.name))]:value.items;item.cursor=value.next_cursor||'';
- }catch(error){if(item.requestGeneration===generation)item.toolsError=error.message;}
+ }catch(error){if(item.requestGeneration===generation)item.toolsError={code:error.code,more};}
  finally{if(item.requestGeneration===generation){item.busy=false;paint();}}
 }
 function accountComposioToolSearch(event){event.preventDefault();const state=accountToolsView().mcpTests.composio;state.detail.search=event.currentTarget.elements.search.value.trim();accountComposioLoadTools(state);}

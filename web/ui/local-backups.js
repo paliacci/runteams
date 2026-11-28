@@ -138,7 +138,7 @@
  function initialize(){
   if(loaded)return;loaded=true;
   try{const raw=sessionStorage.getItem(key);if(raw){const value=JSON.parse(raw);if(!valid(value.operation_id)||!['backup','restore','policy'].includes(value.kind))throw Error('backup_receipt_invalid');pending=value;}}
-  catch(e){report('invalidOperation');return;}
+ catch{try{sessionStorage.removeItem(key);}catch{}}
   queueMicrotask(()=>void check());
  }
  function markup(){
@@ -150,12 +150,15 @@
   const retry=`<button class="btn" onclick="RunTeamsBackups.check()">${label(pending?'checkOperation':'reload')}</button>`;
   const details=value=>value.detail?`<details><summary>${label('details')}</summary><p translate="no">${esc(value.detail)}</p></details>`:'';
   const warning=value=>`<div class="settings-inline-error" role="alert"><div>${label(value.name)}${details(value)}</div>${retry}</div>`;
-  const status=error?warning(error):message?`<p class="settings-footnote" role="status">${label(message)}</p>`:'';
+  const readFailed=error?.name==='readFailed'||error?.name==='libraryChanged'&&!pending;
+  const status=readFailed?RunTeamsLoadFailure.markup({variant:policy?'local':'section',compact:true,
+   title:text(error.name),titleKey:'localBackup.'+error.name,label:text('reload'),labelKey:'localBackup.reload',retry:'RunTeamsBackups.check()'}):
+   error?warning(error):message?`<p class="settings-footnote" role="status">${label(message)}</p>`:'';
   const save=id=>`<button class="btn" onclick="RunTeamsBackups.download('${esc(id)}')">${label('saveFile')}</button>`;
   const saved=latest?accountSettingsRow(label('latest'),save(latest)):'';
   const previous=safety?accountSettingsRow(label('beforeRestore'),save(safety)):'';
-  const toggle=policy?`<button type="button" role="switch" ${aria('automatic')} aria-checked="${policy.enabled}" aria-busy="${busy&&busyKind==='policy'}" class="settings-switch" ${disabled?'disabled':''} onclick="RunTeamsBackups.savePolicy({enabled:${!policy.enabled}})"><span></span></button>`:`<span class="settings-footnote" role="status">${label(error?'unavailable':'loading')}</span>`;
-  const retention=policy?accountSettingsRow(label('retention'),csel('localBackupRetention',[7,14,30].map(n=>({value:String(n),label:text('retentionCount',{count:n})})),String(policy.keep),next=>savePolicy({keep:Number(next)}),{disabled,menuVariant:'settingsSelect',menuAlign:'right'}).replace('aria-haspopup="menu"',aria('retention')+' aria-haspopup="menu"'),label('retentionHint')):'';
+  const toggle=policy?`<button type="button" role="switch" ${aria('automatic')} aria-checked="${policy.enabled}" aria-busy="${busy&&busyKind==='policy'}" class="settings-switch" ${disabled||readFailed?'disabled':''} onclick="RunTeamsBackups.savePolicy({enabled:${!policy.enabled}})"><span></span></button>`:readFailed?'':`<span class="settings-footnote" role="status">${label(error?'unavailable':'loading')}</span>`;
+  const retention=policy?accountSettingsRow(label('retention'),csel('localBackupRetention',[7,14,30].map(n=>({value:String(n),label:text('retentionCount',{count:n})})),String(policy.keep),next=>savePolicy({keep:Number(next)}),{disabled:disabled||readFailed,menuVariant:'settingsSelect',menuAlign:'right'}).replace('aria-haspopup="menu"',aria('retention')+' aria-haspopup="menu"'),label('retentionHint')):'';
   const history=automatic.length?accountSettingsRow(label('history'),csel('localBackupHistory',automatic.map(v=>({value:v.backup_id,label:date(v.created_at,global.RunTeamsLocale.language)})),selectedBackup,next=>{selectedBackup=next;paint();},{disabled,menuVariant:'settingsSelect',menuAlign:'right'}).replace('aria-haspopup="menu"',aria('history')+' aria-haspopup="menu"')+`<button class="btn" onclick="RunTeamsBackups.downloadAutomatic()" ${disabled?'disabled':''}>${label('saveFile')}</button>`):'';
   return accountSettingsGroup(label('title'),accountSettingsRow(label('library'),backupAction,label('libraryHint'))+accountSettingsRow(label('automatic'),toggle,label('automaticHint'))+retention+history+accountSettingsRow(label('restoreRow'),restoreAction,label('restoreHint'))+saved+previous)+status+(automaticError?warning(automaticError):'')+(pending&&!busy&&!error?retry:'');
  }

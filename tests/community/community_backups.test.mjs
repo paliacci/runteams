@@ -14,7 +14,7 @@ function harness({pending,api=async()=>({}),flush=true}={}){
  c.window=c;
  c.navigator={language:'zh-CN'};c.addEventListener=()=>{};
  c.document.documentElement={dataset:{}};c.document.readyState='loading';c.document.addEventListener=()=>{};
- for(const name of ['locale-zh-cn','locale']){
+ for(const name of ['locale-zh-cn','locale','load-failure']){
   vm.runInNewContext(fs.readFileSync(new URL('../../web/ui/'+name+'.js',import.meta.url),'utf8'),c);
  }
  vm.runInNewContext(fs.readFileSync(new URL('../../web/ui/local-backups.js',import.meta.url),'utf8'),c);
@@ -69,6 +69,23 @@ test('an interrupted receipt check retains the operation until the original resu
 });
 test('an unknown result resumes the original receipt without creating a new backup',async()=>{
  const calls=[];const h=harness({pending:{operation_id:op,kind:'backup'},api:async(p,m)=>{calls.push([p,m]);return {state:'completed',kind:'backup',backup_id:op}}});h.ui.markup();assert.equal(h.ui.pending,true);await h.tasks[0]();await new Promise(r=>setImmediate(r));assert.deepEqual(calls,[[`/api/backups/${op}/status`,undefined]]);assert.equal(h.ui.pending,false);
+});
+test('an obsolete window receipt cannot block the current backup summary',async()=>{
+ let fail=true;
+ const h=harness({api:async()=>{
+  if(fail)throw Error('private fixture detail');
+  return {last_backup:{backup_id:op},policy:{enabled:true,keep:7,revision:1}};
+ }});
+ h.values.set('runteams_pending_backup','{"kind":"old-format"}');
+ h.ui.markup();
+ h.tasks.shift()();await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(h.calls.map(([path])=>path),['/api/backups']);
+ assert.equal(h.values.has('runteams_pending_backup'),false);
+ assert.match(h.ui.markup(),/data-load-failure="section"/);
+ assert.doesNotMatch(h.ui.markup(),/private fixture detail/);
+ fail=false;await h.ui.check();
+ assert.doesNotMatch(h.ui.markup(),/data-load-failure/);
+ assert.match(h.ui.markup(),new RegExp(op));
 });
 test('choosing a valid file only previews until the existing confirmation accepts',async()=>{
  const h=harness(),uploads=[],file={size:50},sha256='a'.repeat(64);
