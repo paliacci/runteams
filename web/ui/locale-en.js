@@ -1132,6 +1132,7 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "pipelineEditor.removeStepTitle": "Remove this step from the Agent Team?",
   "pipelineEditor.removeStepMessage": "Related routing rules will also be removed. Existing work records are kept.",
   "pipelineEditor.removeStep": "Remove Step",
+  "pipelineEditor.checkRemoval": "Open the team overview to check the removal result.",
   "pipelineEditor.removeOccupiedStep": "{name} has {count} tasks. Removing this stage also removes its routing rules. Existing work records are kept.",
   "pipelineEditor.fieldUsesRole": "Remove this role from the handoff field “{name}” first.",
   "pipelineEditor.stepRemoved": "Step removed.",

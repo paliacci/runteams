@@ -24,7 +24,7 @@ async function read(s=current()){
    if(p.draft&&p.data?.source_revision!==value.source_revision)p.conflict=!p.pending;
    else{p.data=value;p.conflict=false;}
    if(!(p.draft&&['pipelineEditor.saveRejected','pipelineEditor.unsaved'].includes(p.error)))p.error='';
-   if(S.sel?.type==='source-pipeline'&&S.sel.id==='position'){
+   if(S.sel?.type==='source-pipeline'&&S.sel.id==='position'&&p.removalDrawer!==S.sel){
     void readPositionRuntime(s,S.sel.positionKey);
     openPositionConfiguration(s);
    }
@@ -85,8 +85,9 @@ function activeTextField(s){
  const owner=active.closest('[data-pipeline-editor-owner]')?.dataset.pipelineEditorOwner;
  return owner===host().key(s.reference)?active:null;
 }
-function holdTextField(){
+function holdDrawer(){
  const s=current(),selection=S.sel;
+ if(selection&&s?.panels?.removalDrawer===selection)return true;
  if(s&&selection?.id==='work'&&selection.workflow){
   const state=taskConfigurationState(s,selection.workflow?.id),input=document.activeElement;
   if(!state.saving&&!state.pending&&input?.closest?.('#source_task_configuration'))
@@ -113,7 +114,7 @@ function changed(path,value){
  target[path.at(-1)]=value;
  queueSave(s);
 }
-async function save(retry=false,s=current()){
+async function save(retry=false,s=current(),onConfirmed){
  if(!s||!owned(s)&&!host().sameScope(s))return;
  const p=state(s);clearTimeout(p.saveTimer);if(p.saving||p.pending&&!retry||p.conflict)return;
  const previous=p.pending;
@@ -145,7 +146,7 @@ async function save(retry=false,s=current()){
    render();
   }
   confirmEdit(p,result);
-  persist(s);await refreshCommitted(s);}
+  persist(s);onConfirmed?.();await refreshCommitted(s);}
  catch(error){
   if(owned(s)){
    if(!p.pending)p.error=restoring?'pipelineSettings.restoredRefreshFailed':'pipelineEditor.savedRefreshFailed';
@@ -876,21 +877,41 @@ async function columnMenu(event,key){
  showMenu(options);
 }
 async function removePosition(s,key){
- await position(key);
- if(!owned(s)||S.sel?.positionKey!==key)return;
- const p=state(s),pipeline=(p.draft||p.data?.asset)?.pipeline;
+ if(!owned(s)||s.data.ui.mode!=='creator')return;
+ const selection=S.sel,p=state(s);
+ if(!p.data||!p.draft&&p.data.source_revision!==s.data.source_revision){
+  if(!await loadSettingsData(s)){
+   if(owned(s)&&S.sel===selection)toast(stageCopy('pipelineBoard.readFailed','无法读取智能体团队。'),'err');
+   return;
+  }
+ }
+ if(!owned(s)||S.sel!==selection)return;
+ const pipeline=(p.draft||p.data?.asset)?.pipeline;
  if(!pipeline||p.pending||p.saving||p.conflict)return;
  const kind=pipeline.positions.some(row=>row.key===key)?'positions':'states',index=pipeline[kind]?.findIndex(row=>row.key===key)??-1;
  if(index<0)return;
  const blocked=removalBlock(pipeline,kind,index);
  if(blocked)return toast(RunTeamsLocale.t(blocked.key,blocked.vars),'info',blocked.key,blocked.vars);
- const selection=S.sel;
  const stillSelected=()=>owned(s)&&S.sel===selection&&s.data.ui.mode==='creator'&&
   (p.draft||p.data?.asset)?.pipeline[kind]?.[index]?.key===key&&!p.pending&&!p.saving&&!p.commitRefresh&&!p.conflict;
  const apply=async()=>{
   if(!stillSelected()||!remove(kind,index))return;
-  await save(false,s);
-  if(owned(s)&&S.sel===selection&&!p.draft&&!p.pending&&!p.commitRefresh)void settings();
+  if(selection?.type==='source-pipeline'&&['settings','position'].includes(selection.id))p.removalDrawer=selection;
+  try{
+   await save(false,s,()=>{
+    if(S.sel===selection&&selection?.type==='source-pipeline'&&selection.id==='position'&&selection.positionKey===key){
+     select('settings');
+     p.removalDrawer=S.sel;
+    }
+   });
+  }finally{
+   delete p.removalDrawer;
+   if(owned(s)){
+    render();
+    if((p.draft||p.pending||p.commitRefresh)&&!['settings','position'].includes(S.sel?.id))
+     toast(stageCopy('pipelineEditor.checkRemoval','请到团队概览中核对移除结果。'),'info','pipelineEditor.checkRemoval');
+   }
+  }
  };
  let taskCount;
  // A task may have arrived since this board last polled.
@@ -1968,5 +1989,5 @@ function toggleStandard(button){
  if(RunTeamsAssetOverview.pipeline()&&!state(current()).settingsEdit)RunTeamsEmployeeDrawerHeader.toggleSection(button,S.sel.standardSections);
 }
 function overviewVersion(){const s=current();if(!s||!RunTeamsAssetOverview.pipeline())return;const action=window.RunTeamsPipelineMarket?.headerAction?.(s);if(action&&!action.disabled&&!action.passive)action.onPress();}
-window.RunTeamsSourcePipelinePanels={loadSettingsData,editStandard,toggleStandard,overviewVersion,openTaskReport,mountSigningConfiguration,resumeSigning,openSigningConversation,taskConfigurationDraft,leaveTaskConfiguration,saveTaskConfiguration,reloadTaskConfiguration,toggleTaskConfigurationSection,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,authorizeWork,configureWork,configureOwn,configureChat,workSettings:runId=>{const original=workAuthorizationContext(runId);if(original)return configureWork(original,RunTeamsWorkAuthorization.state({panel:original,privateWork:original,pipeline:false}));},settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,readEmployeeChoices,configurationRequest,holdTextField,workDrawer,flow,retryFlow,answer,inputDraft};
+window.RunTeamsSourcePipelinePanels={loadSettingsData,editStandard,toggleStandard,overviewVersion,openTaskReport,mountSigningConfiguration,resumeSigning,openSigningConversation,taskConfigurationDraft,leaveTaskConfiguration,saveTaskConfiguration,reloadTaskConfiguration,toggleTaskConfigurationSection,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,authorizeWork,configureWork,configureOwn,configureChat,workSettings:runId=>{const original=workAuthorizationContext(runId);if(original)return configureWork(original,RunTeamsWorkAuthorization.state({panel:original,privateWork:original,pipeline:false}));},settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,readEmployeeChoices,configurationRequest,holdDrawer,workDrawer,flow,retryFlow,answer,inputDraft};
 })();

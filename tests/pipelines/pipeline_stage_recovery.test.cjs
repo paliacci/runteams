@@ -96,7 +96,7 @@ for (const kind of ['positions', 'states']) {
       const panel = {data: {asset: {pipeline}}};
       let dialogs = 0, saves = 0;
       const context = vm.createContext({
-        S: {sel: {positionKey: 'review'}}, position() {}, owned: () => true, state: () => panel,
+        S: {sel: null}, render() {}, owned: () => true, state: () => panel,
         host: () => ({request: async () => {
           if (!latest) throw Error('Read failed');
           return {workflows: latest};
@@ -111,3 +111,34 @@ for (const kind of ['positions', 'states']) {
     }
   });
 }
+
+test('removal changes the drawer only after a confirmed edit of its selected stage', async () => {
+  const source = panels.slice(panels.indexOf('async function removePosition('), panels.indexOf('function routeRows('));
+  const target = {type: 'source-pipeline', id: 'position', positionKey: 'review'};
+  const other = {...target, positionKey: 'other'};
+  const overview = {type: 'source-pipeline', id: 'settings'};
+  for (const [initial, duringSave, expected] of [
+    [null, null, null], [overview, overview, overview], [other, other, other],
+    [target, target, overview], [target, other, other],
+  ]) {
+    const workspace = {data: {ui: {mode: 'creator'}}};
+    const panel = {data: {asset: {pipeline: {positions: [{key: 'review'}]}}}};
+    const ui = {sel: initial};
+    const context = vm.createContext({
+      S: ui, state: () => panel, owned: () => true,
+      host: () => ({request: async () => ({workflows: []})}),
+      removalBlock: () => '', remove: () => true, render() {},
+      save: async (_retry, _s, confirmed) => {
+        assert.equal(ui.sel, initial);
+        assert.equal(panel.removalDrawer ?? null, initial);
+        ui.sel = duringSave;
+        confirmed();
+      },
+      select: kind => { assert.equal(kind, 'settings'); ui.sel = overview; },
+    });
+    vm.runInContext(source, context);
+    await context.removePosition(workspace, 'review');
+    assert.equal(ui.sel, expected);
+    assert.equal(panel.removalDrawer, undefined);
+  }
+});
