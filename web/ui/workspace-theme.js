@@ -19,7 +19,7 @@
   const paletteProperties = ['--workspace-palette-tint', '--workspace-palette-seed', '--workspace-palette-ink',
     '--workspace-palette-paper', '--workspace-palette-scrim'];
   const contrastSelectors = [
-    '#rgWorkspaceTabs',
+    '#rgWorkspaceTabs .workspace-tab.on',
     ':is(#rgPipelineHead, .conversation-main) .conversation-panel-header',
     '#rgDrawer > .right-detail-drawer',
     '.conversation-main .conversation-scroll-shell:has(#conversation_scroll)',
