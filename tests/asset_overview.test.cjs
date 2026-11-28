@@ -396,7 +396,7 @@ test('a pending model leaves the bound employee identity and examples visible', 
   assert.doesNotMatch(drawer, /data-skeleton-region="overview-name"/);
 });
 
-test('an unconfigured downloaded employee uses the verified conversation default, independent of its storage channel', () => {
+test('unconfigured device employee and pipeline chats use the verified conversation default', () => {
   const state = {
     channels: [{id: 1, enabled: true}, {id: 2, enabled: true}],
     modelCatalogReady: true, settingsPreferencesState: 'ready',
@@ -417,14 +417,20 @@ test('an unconfigured downloaded employee uses the verified conversation default
   }
   const employee = {id: 3, kind: 'general', subject_type: 'employee', storage_scope: 'device',
     channel_id: 1, model: '', context: {}};
-  assert.equal(context.normalizeConversationModelConfig(employee), false);
+  const pipeline = { ...employee, subject_type: 'workspace' };
+  const panels = [employee, ...['local', 'rented'].map(source => ({
+    ...pipeline, context: {source_pipeline_workspace: {schema: 'runteams.'+source+'-pipeline-reference/1'}},
+  }))];
+  for (const panel of panels) assert.equal(context.normalizeConversationModelConfig(panel), false);
   catalogs[2] = {status: 'ready', models: [{value: 'chosen'}]};
-  assert.equal(context.normalizeConversationModelConfig({...employee, busy: true}), false);
-  assert.equal(context.normalizeConversationModelConfig(employee), true);
-  assert.deepEqual([employee.channel_id, employee.model, employee.reasoning_effort], [2, 'chosen', 'high']);
-  const saved = {...employee, channel_id: 1, model: 'first'};
-  assert.equal(context.normalizeConversationModelConfig(saved), false);
-  assert.equal(saved.model, 'first');
+  for (const panel of panels) {
+    assert.equal(context.normalizeConversationModelConfig({...panel, busy: true}), false);
+    assert.equal(context.normalizeConversationModelConfig(panel), true);
+    assert.deepEqual([panel.channel_id, panel.model, panel.reasoning_effort], [2, 'chosen', 'high']);
+    const saved = {...panel, channel_id: 1, model: 'first'};
+    assert.equal(context.normalizeConversationModelConfig(saved), false);
+    assert.equal(saved.model, 'first');
+  }
 });
 
 test('employee startup retries invalidated preferences only in the same account', async () => {
