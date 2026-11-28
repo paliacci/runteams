@@ -42,7 +42,7 @@ test('attachment preview uses the original image URL and the shared focus-manage
   const image = {addEventListener: (name, listener) => { imageEvents[name] = listener; }};
   let options, inserted, closed = false;
   const dialog = {
-    querySelector: selector => selector === '[role="alert"]' ? error : {prepend(node) { inserted = node; }},
+    querySelector: selector => selector === '[data-image-read-failure]' ? error : {prepend(node) { inserted = node; }},
     addEventListener: (name, listener) => { dialogEvents[name] = listener; },
   };
   const host = vm.createContext({
@@ -51,9 +51,11 @@ test('attachment preview uses the original image URL and the shared focus-manage
     openChildDialog: value => { options = value; return dialog; },
     closeChildDialog: () => { closed = true; },
   });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../web/ui/load-failure.js'), 'utf8'), host);
   vm.runInContext(handlers, host);
   host.previewChatImageAttachment({querySelector: () => ({alt: issue.name, currentSrc: url})});
   assert.equal(options.manageFocus, true);
+  assert.match(options.body, /data-load-failure="section"/);
   assert.equal(options.title, issue.name);
   assert.equal(inserted, image);
   assert.equal(image.src, url);

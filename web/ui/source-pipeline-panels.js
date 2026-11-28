@@ -1088,14 +1088,16 @@ async function savePositionRuntime(s,key,selection){
   }
  }
 }
-function retryPositionRuntime(button){
- const s=current();if(s)void readPositionRuntime(s,button.dataset.position);
+function retryPositionRuntime(key){
+ const s=current();if(s)return readPositionRuntime(s,key);
 }
 function positionRuntimeHeader(s,key){
  const p=positionRuntimeState(s,key),data=p.data,issue=p.error||data?.error;
  if(p.loading||!data&&!issue)return `<span class="node-position-runtime">${RunTeamsStaticPages.runtimePending()}</span>`;
  if(!data?.channels.length){
-  return `<button type="button" class="node-position-runtime node-position-runtime-status btn ghost sm" title="${esc(issue||positionRuntimeText('unavailable'))}" data-position="${esc(key)}" data-app-i18n="pipelineRuntime.retry" onclick="RunTeamsSourcePipelinePanels.retryPositionRuntime(this)">重新读取模型</button>`;
+  return RunTeamsLoadFailure.button({variant:'local',compact:true,label:'重新读取模型',
+   labelKey:'pipelineRuntime.retry',buttonClassName:'node-position-runtime node-position-runtime-status',
+   retry:'RunTeamsSourcePipelinePanels.retryPositionRuntime('+JSON.stringify(key)+')'});
  }
  const picker=runtimeCsel('pipeline_position_runtime',{
   getState:()=>{

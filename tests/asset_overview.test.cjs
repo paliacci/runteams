@@ -67,6 +67,8 @@ test('overview lists finalized documents and files directly, with overflow only 
     RunTeamsWorkRecords: {rowMarkup: row => `<button>${row.key}</button>`},
   });
   context.window.addEventListener=()=>{};
+  vm.runInContext(fs.readFileSync('web/ui/load-failure.js','utf8'),context);
+  context.RunTeamsLoadFailure=context.window.RunTeamsLoadFailure;
   vm.runInContext(fs.readFileSync('web/ui/work-records.js','utf8'),context);
   context.RunTeamsWorkRecords.deliveryRowMarkup=context.window.RunTeamsWorkRecords.deliveryRowMarkup;
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js', 'utf8'), context);
@@ -83,7 +85,8 @@ test('overview lists finalized documents and files directly, with overflow only 
   assert.doesNotMatch(render(), /class="overview-section overview-delivery-section"/);
   selection.overviewLoading = false;
   selection.overviewError = true;
-  assert.match(render(), /assetOverview.retry/);
+  assert.match(render(), /data-load-failure="section"/);
+  assert.match(render(), /rt-failure-art/);
   assert.doesNotMatch(render(), /<figure/);
   selection.overviewError = false;
   selection.overviewRecords = [];

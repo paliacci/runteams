@@ -8,7 +8,7 @@ const c={structuredClone,console,Set,Map,requestAnimationFrame:fn=>fn(),crypto:{
  RunTeamsWorkAuthorization:{settings:()=>''},RunTeamsSkeletons:{region:()=>''}};
 c.window=c;vm.createContext(c);
 const load=name=>vm.runInContext(fs.readFileSync(`web/ui/${name}.js`,'utf8'),c);
-load('host');load('configuration-form');load('configuration-fields');
+load('host');load('load-failure');load('configuration-form');load('configuration-fields');
 const header=fs.readFileSync('web/ui/employee-drawer-header.js','utf8');
 vm.runInContext(header.slice(header.indexOf(' function section('),header.indexOf(' function toggleSection('))+';RunTeamsEmployeeDrawerHeader={section};',c);
 const employee=fs.readFileSync('web/ui/employee-configuration.js','utf8');
@@ -40,7 +40,7 @@ c.installEmployeeSession(appState);
 appState.data.definition=emptyDefinition;
 assert.equal(c.employeeFormParts(appState).content,'');
 appState.applicationReadFailed=true;
-assert.match(c.employeeFormParts(appState).content,/data-employee-app-retry/);
+assert.match(c.employeeFormParts(appState).content,/data-read-retry="RunTeamsEmployeeConfiguration.retryApplications/);
 appState.applicationReadFailed=false;
 appState.data.definition={groups:[],application_requirements:[{toolkit:'gmail',label:'Gmail'}]};
 assert.match(c.employeeFormParts(appState).content,/Gmail/);
