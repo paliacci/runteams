@@ -943,7 +943,7 @@ function flowEdges(graph){
 function flowDestination(graph,position,when){
  const outgoing=flowEdges(graph).filter(e=>e.from===position.key);
  const conditions=when.startsWith(OUTCOME_PREFIX)?[when,'completed','always']:
-  when==='completed'?['completed','always']:['failed','blocked'].includes(when)?[when,'exception']:[when];
+  ['completed','always'].includes(when)?['completed','always']:['failed','blocked'].includes(when)?[when,'exception']:[when];
  for(const condition of conditions){
   const edge=outgoing.find(e=>(e.when||'completed')===condition);
   if(edge)return edge;
@@ -954,7 +954,8 @@ function flowCaption(graph,position,when){
  if(!edge)return stageCopy('pipelineEditor.holdHere','停在当前岗位');
  const destination=[...graph.positions,...(graph.states||[])].find(row=>row.key===edge.to)?.name||
   (edge.to===COMPLETE_HERE?stageCopy('pipelineEditor.completeHere','留在当前岗位并完成'):
-   edge.to===WAIT_FOR_INPUT?stageCopy('pipelineEditor.waitHere','留在当前岗位，待人工处理'):stageCopy('pipelineEditor.missingTarget','目标已删除，请重新选择'));
+   edge.to===WAIT_FOR_INPUT?stageCopy('pipelineEditor.waitHere','留在当前岗位，待人工处理'):'');
+ if(!destination)return stageCopy('pipelineEditor.missingTarget','目标已删除，请重新选择');
  const explicit=graph.edges.includes(edge);
  return RunTeamsLocale.t(explicit?'pipelineEditor.explicitDestination':'pipelineEditor.orderedDestination',{name:destination});
 }
@@ -1053,13 +1054,14 @@ function routeMenu(event){
  const anchor=event.currentTarget,{position,route,value}=anchor.dataset,s=current(),p=s&&state(s);
  const graph=(p?.draft||p?.data?.asset)?.pipeline;
  if(!graph||anchor.disabled)return;
+ const selection=S.sel,revision=p.data.source_revision;
  const colors=boardPreferences(s).colors||{};
  const sender=graph.positions.find(row=>row.key===position);
  const choices=[graph.routing_policy==='flow-order'?{key:'',name:'使用默认规则',labelKey:'pipelineEditor.useDefault'}:{key:'',name:'未指定',labelKey:'pipelineEditor.routeUnset'}];
  if([STATUS_FIRST_ROUTING,'flow-order'].includes(graph.routing_policy)&&sender?.kind==='employee')choices.push({key:WAIT_FOR_INPUT,name:'留在当前岗位，待人工处理',labelKey:'pipelineEditor.waitHere'});
  if(canCompleteHere(graph,sender,route))choices.push({key:COMPLETE_HERE,name:'留在当前岗位并完成',labelKey:'pipelineEditor.completeHere'});
  choices.push(...[...graph.positions,...(graph.states||[])].filter(row=>row.key!==position));
- openMenu(anchor,choices.map(row=>({label:row.name,labelKey:row.labelKey,labelClass:row.kind?`column-group-name column-swatch-${colors[row.key]||defaultTone(row.kind)}`:'',selected:row.key===value,fn:()=>{if(owned(s)&&anchor.isConnected)setRoute(position,route,row.key);}})),{variant:'routeSelect'});
+ openMenu(anchor,choices.map(row=>({label:row.name,labelKey:row.labelKey,labelClass:row.kind?`column-group-name column-swatch-${colors[row.key]||defaultTone(row.kind)}`:'',selected:row.key===value,fn:()=>{if(owned(s)&&S.sel===selection&&state(s).data?.source_revision===revision)setRoute(position,route,row.key);}})),{variant:'routeSelect'});
 }
 function setRoute(key,when,target){
  const s=current(),p=s&&state(s),asset=p&&(p.draft||p.data?.asset);

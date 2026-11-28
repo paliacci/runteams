@@ -172,3 +172,28 @@ test('removal changes the drawer only after a confirmed edit of its selected sta
     assert.equal(panel.removalDrawer, undefined);
   }
 });
+
+test('a repeated drawer render preserves the destination choice for the same position and revision', () => {
+  const graph = {routing_policy:'flow-order', positions:[{key:'edit',kind:'employee'}], edges:[]};
+  const panel = {data:{asset:{pipeline:graph}, source_revision:'r1'}};
+  const selection = {id:'position',positionKey:'edit'}, workspace = {}, writes = [];
+  const anchor = {dataset:{position:'edit',route:'completed',value:'removed'},isConnected:false};
+  let choices;
+  const context = vm.createContext({
+    current:()=>workspace, owned:s=>s===workspace, state:()=>panel, S:{sel:selection},
+    boardPreferences:()=>({}), defaultTone:()=>'', canCompleteHere:()=>false,
+    STATUS_FIRST_ROUTING:'status-first', WAIT_FOR_INPUT:'wait-for-input',
+    openMenu:(_,rows)=>{choices=rows;}, setRoute:(...args)=>writes.push(args),
+  });
+  vm.runInContext(panels.slice(panels.indexOf('function routeMenu('),panels.indexOf('function setRoute(')),context);
+  context.routeMenu({currentTarget:anchor});
+  choices[0].fn();
+  assert.deepEqual(writes,[['edit','completed','']]);
+  panel.data.source_revision='r2';
+  choices[0].fn();
+  assert.equal(writes.length,1);
+  panel.data.source_revision='r1';
+  context.S.sel={id:'position',positionKey:'other'};
+  choices[0].fn();
+  assert.equal(writes.length,1);
+});
