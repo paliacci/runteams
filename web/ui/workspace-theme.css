@@ -63,7 +63,7 @@
     border-bottom-color: var(--workspace-divider) !important;
   }
 
-  #rgBody[data-workspace-palette] > #rgRail,
+  #rgBody[data-workspace-palette] > :is(#rgRail, #rgWorkspaceTabs),
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer,
   #rgBody[data-workspace-palette] .conversation-panel-header,
   #rgBody[data-workspace-palette] .source-pipeline-workspace .core-pipeline-board,
@@ -300,7 +300,7 @@
 @media (forced-colors: none) {
   #rgBody[data-workspace-theme="asset"] > #rgWorkspaceTabs {
     overflow: clip;
-    --tab-bar-fill: var(--canvas);
+    --tab-bar-fill: var(--workspace-palette-paper, var(--canvas));
   }
 
   /* Anchor the opening to the scrollable content, even when the selected
@@ -335,6 +335,17 @@
       radial-gradient(circle at bottom right, transparent 9.5px, var(--tab-bar-fill) 10px) top left / 10px 10px no-repeat,
       radial-gradient(circle at bottom left, transparent 9.5px, var(--tab-bar-fill) 10px) top right / 10px 10px no-repeat;
     border-radius: 0;
+  }
+
+  #rgBody[data-workspace-palette] > #rgWorkspaceTabs .workspace-tab:not(.on) {
+    background: var(--surface-hover);
+    color: var(--text-secondary);
+    border-radius: 8px;
+  }
+
+  #rgBody[data-workspace-palette] > #rgWorkspaceTabs .workspace-tab:not(.on):is(:hover, :focus-within) {
+    background: var(--surface-selected);
+    color: var(--text-primary);
   }
 
   #rgBody[data-workspace-palette] > #rgWorkspaceTabs .workspace-tab.on[data-workspace-contrast] {
