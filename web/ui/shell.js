@@ -187,6 +187,7 @@
 
 
   let tabsObserver, tabsScroller, tabsScrollState;
+  let restoredActiveTab = false;
   function scrollWindowTabs(event) {
     const scroller = event.currentTarget;
     if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY || scroller.scrollWidth <= scroller.clientWidth) return;
@@ -222,12 +223,15 @@
       const tab = scroller.querySelector('.workspace-tab.on');
       if (!tab) return;
       const item = tab.getBoundingClientRect(), viewport = scroller.getBoundingClientRect();
+      if (!item.width || !viewport.width) return;
       if (item.left < viewport.left) scroller.scrollLeft += item.left - viewport.left - 10;
       else if (item.right > viewport.right) scroller.scrollLeft += item.right - viewport.right + 10;
+      // The startup placeholder can have a different tab order or viewport from the restored header.
+      if (!scroller.querySelector('.workspace-tabs-list[data-pending]')) restoredActiveTab = true;
     };
     syncLabels();
     syncTabOpening(scroller);
-    if (!preserveScroll) revealActive();
+    if (!restoredActiveTab || !preserveScroll) revealActive();
     let viewportWidth = scroller.clientWidth;
     global.document.fonts?.ready.then(() => {
       if (tabsScroller === scroller) syncLabels();
@@ -238,7 +242,7 @@
         syncTabOpening(scroller);
         if (entries.some(entry => entry.target === scroller) && scroller.clientWidth !== viewportWidth) {
           viewportWidth = scroller.clientWidth;
-          if (!preserveScroll) revealActive();
+          if (!restoredActiveTab || !preserveScroll) revealActive();
         }
       });
       tabsObserver.observe(scroller);
@@ -262,7 +266,7 @@
     if (global.requestAnimationFrame) global.requestAnimationFrame(() => {
       if (global.document?.querySelector('#rgWorkspaceTabs .workspace-tabs-scroll') !== tabsScroller) syncWindowTabs();
     });
-    return `<div class="workspace-tabs" role="tablist" aria-label="工作区标签页" data-app-i18n-aria-label="shell.workspaceTabs"><div class="workspace-tabs-scroll" onwheel="RunTeamsShell.scrollWindowTabs(event)"><div class="workspace-tabs-list" onkeydown="RunTeamsShell.moveWindowTab(event)">${rows.map((row, index) => {
+    return `<div class="workspace-tabs" role="tablist" aria-label="工作区标签页" data-app-i18n-aria-label="shell.workspaceTabs"><div class="workspace-tabs-scroll" onwheel="RunTeamsShell.scrollWindowTabs(event)"><div class="workspace-tabs-list"${pending ? ' data-pending' : ''} onkeydown="RunTeamsShell.moveWindowTab(event)">${rows.map((row, index) => {
       const active = row.key === activeKey, key = escape(row.key), displayKey = escape(row.displayKey||row.key), title = escape(row.title);
       const titleKey = row.titleKey || (Object.hasOwn(fixedTabTitles, row.key) ? fixedTabTitles[row.key] : ""), labelId = `workspace-tab-label-${index}`;
       const rowEvents = pending ? '' : 'onpointerdown="workspaceTabPointerDown(event,this.dataset.workspaceKey)" oncontextmenu="workspaceTabContextMenu(event,this.dataset.workspaceKey)"';
@@ -305,6 +309,7 @@
       for (const attr of [...target.attributes]) if (!source.hasAttribute(attr.name)) target.removeAttribute(attr.name);
       for (const attr of source.attributes) if (target.getAttribute(attr.name) !== attr.value) target.setAttribute(attr.name, attr.value);
     };
+    attributes(list, nextList);
     current.forEach((tab, i) => {
       const source = incoming[i];
       attributes(tab, source);

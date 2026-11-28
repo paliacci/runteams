@@ -329,12 +329,6 @@ window.RunTeamsBoot=(()=>{
     if(key.startsWith('chat:'))return {title:key.startsWith('chat:new')?'新对话':'对话',icon:'square-pen'};
     return ({trash:{title:'垃圾箱',icon:'trash'},'design-system':{title:'设计系统',icon:'spark'}})[key]||{title:'工作区',icon:'square-pen'};
   }
-  function revealPendingTab(){
-    const tab=document.querySelector?.('#rgWorkspaceTabs .workspace-tab.on'),scroller=tab?.closest('.workspace-tabs-scroll');if(!scroller)return;
-    const item=tab.getBoundingClientRect(),viewport=scroller.getBoundingClientRect();
-    if(item.left<viewport.left)scroller.scrollLeft+=item.left-viewport.left;
-    else if(item.right>viewport.right)scroller.scrollLeft+=item.right-viewport.right;
-  }
   function pendingTabsMarkup(options={}){
     navigationWindows=[];
     const kind=kindFromLocation(),origin=location.origin||'http://localhost',current=new URL(location.href||location.pathname+(location.search||''),origin);
@@ -352,7 +346,6 @@ window.RunTeamsBoot=(()=>{
       const display=windowDisplay(row.key),temporary=row===active&&added&&!currentKey;
       return {...row,...display,title:(library||device||options.verified)&&row.title?row.title:temporary?RunTeamsStaticPages.title(kind):display.title,...(temporary&&kind==='conversation'?{titleKey:'conversationDetail.title'}:{})};
     });
-    if(typeof requestAnimationFrame==='function')requestAnimationFrame(revealPendingTab);
     return RunTeamsShell.windowTabs(rows,active.key,RunTeamsStaticPages.icon,row=>{
       const src=String(row.iconImage||'');
       return /^\/(?:worker-avatars\/(?:bottts|colleague)\/[a-z0-9-]+\.svg|ui\/avatars\/[a-z0-9-]+\.svg|api\/worker-avatar\/upload\/[a-f0-9]{64}\.webp)$/.test(src)?`<span class="av has-image"><img src="${src}" alt=""></span>`:RunTeamsStaticPages.icon(row.icon);
