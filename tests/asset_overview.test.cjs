@@ -361,11 +361,10 @@ test('employee and pipeline settings share the same version toolbar in each stat
     assert.equal(toolbar({type: 'source-pipeline', id: 'settings'}, props), employee);
     return employee;
   };
-  const mode = '<button role="switch">Mode</button>';
   const publication = {id: 'versions', labelKey: 'versions', label: 'Versions', action: 'openVersions()',
     popup: 'dialog', expanded: false, disabled: true};
-  const ready = render({version: '1.2.3', modeControl: mode, publication});
-  assert.ok(ready.includes(mode + '<div class="overview-version-actions">'));
+  const ready = render({version: '1.2.3', publication});
+  assert.doesNotMatch(ready, /role="switch"/);
   assert.match(ready, /v1\.2\.3<\/span><button[^>]*onclick="openVersions\(\)"[^>]* disabled[^>]*aria-haspopup="dialog" aria-expanded="false"/);
   assert.doesNotMatch(render({version:'v2.0'}), /button|vv2/);
   assert.match(render({publication, versionLoading:true}), /overview-version-action/);

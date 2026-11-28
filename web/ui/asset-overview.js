@@ -666,8 +666,8 @@ const RunTeamsEnvironment = (() => {
  function placeholder(part,labelKey){
   return `<span class="skeleton-block overview-placeholder" data-skeleton-region="overview-${part}" ${RunTeamsSkeletons.statusAttrs(labelKey)}></span>`;
  }
- function versionToolbar({version,modeControl,publication,loading}){
-  if(!loading&&!modeControl&&!version&&!publication)return '';
+ function versionToolbar({version,publication,loading}){
+  if(!loading&&!version&&!publication)return '';
   if(publication?.initialRead||(!publication&&loading)){
    return '<footer class="overview-footer"><div class="overview-version-actions">'+placeholder('version','skeleton.loading')+
     placeholder('version-action','skeleton.loading')+'</div></footer>';
@@ -683,7 +683,7 @@ const RunTeamsEnvironment = (() => {
     passive?`<span class="overview-version-status" role="status">${caption}</span>`:
     `<button type="button"${id?' id="'+esc(id)+'"':''} class="btn pri sm" onclick="${esc(action)}"${disabled?' disabled':''}${popup?' aria-haspopup="'+esc(popup)+'" aria-expanded="'+!!expanded+'"':''}>${caption}</button>`;
   }
-  return `<footer class="overview-footer">${modeControl}<div class="overview-version-actions">${versionLabel}${button}</div></footer>`;
+  return `<footer class="overview-footer"><div class="overview-version-actions">${versionLabel}${button}</div></footer>`;
  }
  function identity({title='',avatar,description='',descriptionControl='',runtime='',descriptionDetails='',namePlaceholder=''}){
   return `<header class="overview-identity">${avatar}
@@ -725,7 +725,7 @@ const RunTeamsEnvironment = (() => {
   }
   return true;
  }
- function shell({title,avatar,description,descriptionControl='',descriptionDetails='',runtime='',examples='',pending='',environment=[],configuration='',version='',modeControl='',publication=null,versionFooter='',extras='',records,identityLoading=false,versionLoading=false}){
+ function shell({title,avatar,description,descriptionControl='',descriptionDetails='',runtime='',examples='',pending='',environment=[],configuration='',version='',publication=null,versionFooter='',extras='',records,identityLoading=false,versionLoading=false}){
   const sel=S.sel;
   if(records){
    const revision=JSON.stringify(records.map(row=>[row.key,row.state,row.updated_at]));
@@ -744,7 +744,7 @@ const RunTeamsEnvironment = (() => {
    part('activity',activity(records||sel.overviewRecords||[]))+part('automation',RunTeamsEmployeeAutomation.overviewSection())+
    (pipeline()?part('knowledge',knowledgeSection(knowledge)):'')+
    part('configuration',configuration)+part('extras',extras);
-  return `<aside class="drawer right-detail-drawer asset-overview employee-configuration-drawer ${pipeline()?'source-pipeline-settings-drawer':''}"><div class="right-detail-scroll overview-scroll"><div class="right-detail-body overview-body">${body}</div></div>${part('version',versionFooter||versionToolbar({version,modeControl,publication,loading:versionLoading}))}</aside>`;
+  return `<aside class="drawer right-detail-drawer asset-overview employee-configuration-drawer ${pipeline()?'source-pipeline-settings-drawer':''}"><div class="right-detail-scroll overview-scroll"><div class="right-detail-body overview-body">${body}</div></div>${part('version',versionFooter||versionToolbar({version,publication,loading:versionLoading}))}</aside>`;
  }
  function employeeConfiguration(panel,entry){
   if(!entry||entry.work?.history_only||panel.loading||panel.error||panel.employee_error||panel.context?.pipeline_work||panel.context?.source_pipeline_workspace)return '';
@@ -772,8 +772,7 @@ const RunTeamsEnvironment = (() => {
    environment:[{name:name||'当前员工',tools:binding.environment_tools??entry?.source?.environment_tools}],
    avatar:`<span class="overview-avatar">${workerAvatarMarkup({...record,...binding})}</span>`,description,runtime,
    examples:chips?`<div class="overview-examples">${chips}</div>`:'',versionLoading:directoryLoading,
-   configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel'),version,publication,versionFooter,
-   modeControl:versionFooter?'':RunTeamsHost.assets.employeeVersionControl?.(panel,entry)||''});
+   configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel'),version,publication,versionFooter});
  }
  window.RunTeamsAssetOverview={prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,sectionAction,loadingSection,textButton,labels,shell,employeeDrawer,back,backMarkup,openKnowledge,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,load};
 })();

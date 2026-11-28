@@ -442,7 +442,8 @@
   const canRename=!disabled&&s.data.ui.mode==='creator'&&s.reference.schema==='runteams.local-pipeline-reference/1';
   const titleAttributes=`${s.data?.name||s.name?'':' data-app-i18n="pipelineBoard.pipeline"'}${canRename?` role="button" tabindex="0" data-pipeline-rename data-app-i18n-aria-label="pipelineBoard.rename" data-app-i18n-vars="${esc(JSON.stringify({name}))}"`+' aria-label="'+esc(name)+'，编辑智能体团队名称" onclick="RunTeamsSourcePipelines.editName(event)" onkeydown="RunTeamsSourcePipelines.editName(event)"':''}`;
   const icon=`<span class="conversation-panel-context-icon bot">${pipelineIcon(s)}</span>`;
-  const heading=RunTeamsShell.workspaceHeading(name,titleAttributes,statusMarkup(s),canRename);
+  const mode=disabled?'':RunTeamsHost.pipeline.creationModeControl(s);
+  const heading=RunTeamsShell.workspaceHeading(name,titleAttributes,statusMarkup(s)+mode,canRename);
   const discussion=S.localLibrary?`<button type="button" class="btn sm" onclick="RunTeamsSourcePipelines.newDiscussion()" ${disabled||s.creatingDiscussion?'disabled':''}>${ICON('square-pen')}<span data-app-i18n="pipelineBoard.newDiscussion">新建讨论</span></button>`:'';
   const controls=`<div class="conversation-panel-controls">${discussion}${runtimeAction(s,disabled)}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
   return RunTeamsShell.pageHeader(icon+heading,controls,true);
