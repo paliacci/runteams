@@ -1162,7 +1162,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "pipelineEditor.removeStepTitle": "从智能体团队移除环节？",
   "pipelineEditor.removeStepMessage": "相关流转规则也会移除，已有工作记录会保留。",
   "pipelineEditor.removeStep": "移除环节",
-  "pipelineEditor.keepRole": "智能体团队至少需要保留一个岗位。",
+  "pipelineEditor.removeOccupiedRole": "这个岗位上有 {count} 个任务。移除岗位会一并移除相关流转规则，已有工作记录会保留。",
   "pipelineEditor.fieldUsesRole": "请先解除交接字段「{name}」对该岗位的引用。",
   "pipelineEditor.stepRemoved": "已移除环节。",
   "pipelineEditor.workContent": "工作内容",

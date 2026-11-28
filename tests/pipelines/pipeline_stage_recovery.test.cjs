@@ -85,3 +85,27 @@ test('confirmed stage edits keep the overview available during the settings refr
     assert.equal(panel.error, '');
   }
 });
+
+test('only a confirmed empty role skips the removal dialog, including the last role', async () => {
+  const code = panels.slice(panels.indexOf('async function removePosition('), panels.indexOf('function routeRows(')) +
+    panels.slice(panels.indexOf('function removalBlock('), panels.indexOf('function remove(kind,index)'));
+  for (const [latest, confirmations] of [[[{cursor_key: 'somewhere-else'}], 0], [[{cursor_key: 'review'}], 1], [null, 1]]) {
+    const workspace = {reference: {}, data: {ui: {mode: 'creator'}, workflows: []}};
+    const pipeline = {positions: [{key: 'review'}], states: []};
+    const panel = {data: {asset: {pipeline}}};
+    let dialogs = 0, saves = 0;
+    const context = vm.createContext({
+      S: {sel: {positionKey: 'review'}}, position() {}, owned: () => true, state: () => panel,
+      host: () => ({request: async () => {
+        if (!latest) throw Error('Read failed');
+        return {workflows: latest};
+      }}),
+      RunTeamsLocale: {t: key => key}, confirmModal() { dialogs++; },
+      remove: () => true, save: async () => { saves++; }, settings() {},
+    });
+    vm.runInContext(code, context);
+    await context.removePosition(workspace, 'review');
+    assert.equal(dialogs, confirmations);
+    assert.equal(saves, 1 - confirmations);
+  }
+});

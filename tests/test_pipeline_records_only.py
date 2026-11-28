@@ -51,6 +51,14 @@ class RecordsOnlyTests(unittest.TestCase):
                   'pipeline': {'name': 'Scout', **definition}}
         Draft202012Validator(author_schema('pipeline')).validate(source)
 
+    def test_empty_draft_can_keep_declared_employees_and_existing_states(self):
+        graph = {'name': 'Scout', 'positions': [], 'edges': [], 'states': self.definition['states']}
+        source = {'schema': 'runteams.pipeline-source/3', 'pipeline': graph,
+                  'employees': [{'ref': 'scout', 'source': 'employees/scout.json'}]}
+        Draft202012Validator(author_schema('pipeline')).validate(source)
+        with self.assertRaises(ContractError):
+            normalize_pipeline_definition(graph)
+
     def test_existing_states_and_explicit_false_keep_default_visibility(self):
         for policy in [None, False]:
             value = deepcopy(self.definition)

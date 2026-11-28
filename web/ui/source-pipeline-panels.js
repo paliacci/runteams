@@ -884,9 +884,29 @@ async function removePosition(s,key){
  if(index<0)return;
  const blocked=removalBlock(pipeline,kind,index);
  if(blocked)return toast(RunTeamsLocale.t(blocked.key,blocked.vars),'info',blocked.key,blocked.vars);
- confirmModal('从智能体团队移除环节？','相关流转规则也会移除，已有工作记录会保留。',()=>{
-  if(owned(s)&&S.sel?.positionKey===key&&(state(s).draft||state(s).data?.asset)?.pipeline[kind][index]?.key===key)remove(kind,index);
- },true,{titleKey:"pipelineEditor.removeStepTitle",messageKey:"pipelineEditor.removeStepMessage",action:"移除环节",actionKey:"pipelineEditor.removeStep",cancelKey:"employeeSettings.cancel",closeKey:"employeeSettings.closeDialog"});
+ const selection=S.sel;
+ const stillSelected=()=>owned(s)&&S.sel===selection&&s.data.ui.mode==='creator'&&
+  (p.draft||p.data?.asset)?.pipeline[kind]?.[index]?.key===key&&!p.pending&&!p.saving&&!p.commitRefresh&&!p.conflict;
+ const apply=async()=>{
+  if(!stillSelected()||!remove(kind,index))return;
+  await save(false,s);
+  if(owned(s)&&S.sel===selection&&!p.draft&&!p.pending&&!p.commitRefresh)void settings();
+ };
+ let taskCount;
+ if(kind==='positions'){
+  // A task may have arrived since this board last polled.
+  try{
+   const latest=await host().request('workspace',{reference:s.reference,background_revision:s.data.source_revision});
+   if(Array.isArray(latest.workflows))taskCount=latest.workflows.filter(work=>work.cursor_key===key).length;
+  }catch{/* Keep confirmation available when the task count is unknown. */}
+  if(!stillSelected())return;
+  if(taskCount===0)return apply();
+ }
+ const messageKey=taskCount?'pipelineEditor.removeOccupiedRole':'pipelineEditor.removeStepMessage';
+ const messageVars={count:taskCount};
+ confirmModal('从智能体团队移除环节？',RunTeamsLocale.t(messageKey,messageVars),apply,true,{
+  titleKey:'pipelineEditor.removeStepTitle',messageKey,messageVars,action:'移除环节',actionKey:'pipelineEditor.removeStep',
+  cancelKey:'employeeSettings.cancel',closeKey:'employeeSettings.closeDialog'});
 }
 function routeRows(asset,position,locked,{flat=false}={}){
  const p=state(current()),pipeline=asset.pipeline,skill=skillFor(p,position,asset),key=position.key;
@@ -1179,7 +1199,6 @@ function removalBlock(pipeline,kind,index){
  if(kind!=='positions')return '';
  const position=pipeline.positions[index];
  if(!position)return '';
- if(pipeline.positions.length===1)return {key:'pipelineEditor.keepRole'};
  const field=(pipeline.parameters||[]).find(field=>['writers','visible_to','producers'].some(name=>field[name]?.includes(position.key)));
  if(field)return {key:'pipelineEditor.fieldUsesRole',vars:{name:field.label||field.key}};
  return '';
@@ -1188,7 +1207,7 @@ function remove(kind,index){
  const s=current(),p=s&&state(s),source=p&&(p.draft||p.data?.asset);
  if(!source?.pipeline[kind]?.[index]||p.conflict)return;
  const blocked=removalBlock(source.pipeline,kind,index);
- if(blocked)return toast(RunTeamsLocale.t(blocked.key,blocked.vars),'info',blocked.key,blocked.vars);
+ if(blocked){toast(RunTeamsLocale.t(blocked.key,blocked.vars),'info',blocked.key,blocked.vars);return false;}
  const asset=draft();
  if(!asset)return;
  const graph=asset.pipeline,[removed]=graph[kind].splice(index,1);
@@ -1197,7 +1216,7 @@ function remove(kind,index){
  if(kind==='positions'&&removed.employee_ref&&!graph.positions.some(row=>row.employee_ref===removed.employee_ref)){
   asset.employees=asset.employees.filter(row=>row.ref!==removed.employee_ref);
  }
- queueSave(s);render();
+ return true;
 }
 const flowKey=(s,id)=>'runteams.pipeline-flow:'+s.storageScope+':'+JSON.stringify(s.reference)+':'+id;
 function flowState(s,id){s.flowStates||={};if(!s.flowStates[id]){try{s.flowStates[id]=JSON.parse(RunTeamsWorkState.getItem(flowKey(s,id))||'null')||{};s.flowStates[id].busy=false;if(s.flowStates[id].pending)s.flowStates[id].unknown=true;}catch(error){s.flowStates[id]={error:{key:'flowReadFailed'}};}}return s.flowStates[id];}

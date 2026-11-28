@@ -57,9 +57,6 @@ def author_schema(kind, *, version='3'):
         fields = graph['properties']
         draft_graph = {**graph, 'properties': {**fields, 'positions': {**fields['positions'], 'minItems': 0}}}
         return {'$schema': schema['$schema'], '$defs': schema['$defs'],
-            'if': {'properties': {'employees': {'maxItems': 0}}},
-            'then': {'properties': {'pipeline': draft_graph}},
-            'else': {'properties': {'pipeline': {'$ref': '#/$defs/pipeline'}}},
             'type': 'object', 'additionalProperties': False,
             'required': ['schema', 'pipeline', 'employees'], 'properties': {
                 'schema': {'const': 'runteams.pipeline-source/' + version},
@@ -70,7 +67,7 @@ def author_schema(kind, *, version='3'):
                     'configuration': definitions['employee_configuration'],
                     'programs': {'type':'array','maxItems':64,
                         'items':{'$ref':'#/$defs/pipeline_program_source'}}} if version == '3' else {}),
-                'pipeline': {'type': 'object'},
+                'pipeline': draft_graph,
                 'employees': {'type': 'array', 'maxItems': 64,
                     'items': {'type': 'object', 'additionalProperties': False,
                         'required': ['ref'], 'oneOf': [{'required': ['source']}, {'required': ['dependency']}],
