@@ -8,7 +8,7 @@ const state=s=>s.panels||(s.panels={loading:false,error:'',data:null,draft:null,
 const storageKey=s=>'runteams.pipeline-settings:'+s.storageScope+':'+JSON.stringify(s.reference);
 function persist(s){const p=state(s);if(!p.draft&&!p.pending){RunTeamsWorkState.removeItem(storageKey(s));return;}RunTeamsWorkState.setItem(storageKey(s),JSON.stringify({data:p.data,draft:p.draft,pending:p.pending,unknown:p.unknown}));}
 function select(kind){host().select(kind);}
-async function settings({activityExpanded=false}={}){const s=current();if(!s)return;host().select('settings',{activityExpanded});return loadSettingsData(s);}
+async function settings({activityExpanded=false}={}){const s=current();if(!s||s.recovering||s.errorKey)return;host().select('settings',{activityExpanded});return loadSettingsData(s);}
 async function read(s=current()){
  if(!owned(s))return false;
  const p=state(s);
@@ -784,7 +784,7 @@ function groupMenu(s,anchor,{focus=false}={}){
 }
 function memberFor(p,position){return p.data?.employees.find(row=>row.member_ref===position.employee_ref);}
 async function position(key){
- const s=current();if(!s||!boardColumns(s).some(row=>row.key===key))return;
+ const s=current();if(!s||s.recovering||s.errorKey||!boardColumns(s).some(row=>row.key===key))return;
  if(S.sel?.positionKey!==key)state(s).expandedRoutePosition=null;
  host().select('position',{positionKey:key});
  openPositionConfiguration(s);
@@ -817,7 +817,7 @@ function columnAvatar(column){
 async function columnMenu(event,key){
  event.preventDefault();event.stopPropagation();
  const s=current(),column=s&&columns(s,true).find(row=>row.key===key);
- if(!s||key&&!column)return;
+ if(!s||s.recovering||s.errorKey||key&&!column)return;
  let anchor=event.currentTarget;
  const detail=!!anchor.closest('.node-detail-drawer');
  const options={variant:'columnAction',...(event.type==='contextmenu'?{at:{x:event.clientX,y:event.clientY},align:'left'}:{})};
@@ -1764,7 +1764,7 @@ function feedbackBlocker(wait){
  return wait.prompt?.trim()||wait.result?.summary?.trim()||
   (wait.kind==='result'&&wait.result?.issues?.filter(RunTeamsWorkRecords.hasFailureReason).join('\n'))||'';
 }
-function workContent(selection,w,definition,names,interaction,workActions,statusEvent,currentExecution,parkedRun,resultChecked=false,preparationReason,labelChoicesWithSummary=false,topicApproval=false){
+function workContent(selection,w,definition,names,interaction,workActions,statusEvent,currentExecution,parkedRun,resultChecked=false,preparationReason,labelChoicesWithSummary=false,topicApproval=false,readOnly=false){
  const frozen=w.snapshot_json||{},wait=frozen.pipeline_waiting||{},handoff=frozen.pipeline_handoff||{},feedback=frozen.pipeline_feedback||{};
  const runs=w.employee_runs||[],latest=runs[0],objective=w.task?.payload_json?.objective||'';
  const approval=wait.kind==='approval'&&w.state==='needs_approval',position=definition.positions.find(p=>p.key===w.cursor_key);
@@ -1841,11 +1841,11 @@ function workContent(selection,w,definition,names,interaction,workActions,status
   if(activity)currentBody+=`<div class="doc-reader-prose work-record-report" data-pipeline-activity="${Number(currentExecution.id)}">${activity}</div>`;
  }
  let content=currentBody?`<div class="source-work-context">${currentBody}</div>`:'';
- if(selection.signingSetup)content+=(w.execution_blocked_by_restore?'':signingConfigurationMarkup(selection))+actionBody;
+ if(selection.signingSetup&&!readOnly)content+=(w.execution_blocked_by_restore?'':signingConfigurationMarkup(selection))+actionBody;
  const configurationNeeded=materialWait||!!frozen.pipeline_setup_required||
   (handoff.fields||[]).some(key=>selection.taskConfiguration?.fields?.some(field=>field.key===key));
  const inlineConfiguration=selection.humanRequest&&(materialWait||selection.humanRequest.options?.some(option=>option.input_mode)||feedbackConfigurationFields(selection).length);
- const configuration=inlineConfiguration||w.execution_blocked_by_restore?'':taskConfigurationMarkup(selection,position,configurationNeeded,configurationActions);
+ const configuration=readOnly||inlineConfiguration||w.execution_blocked_by_restore?'':taskConfigurationMarkup(selection,position,configurationNeeded,configurationActions);
  if(configurationNeeded)content+=configuration;
  if(materialWait&&!selection.signingSetup)content+=actionBody;
  const historyRuns=currentExecution?runs.filter(run=>run!==currentExecution):runs;
@@ -1859,21 +1859,23 @@ function workContent(selection,w,definition,names,interaction,workActions,status
  if(!runs.length)content+=history;
  return `<div class="source-work-content settings-section-stack">${content}</div>`;
 }
-function workDrawer(selection){const s=current(),w=selection.workflow;let body='',interaction='',workActions='',statusAction='',labelChoicesWithSummary=false;
+function workDrawer(selection){const s=current(),w=selection.workflow,readOnly=!!(s.recovering||s.errorKey);let body='',interaction='',workActions='',statusAction='',labelChoicesWithSummary=false;
  const statusEvent=w&&workStatusEvent(w);
  const currentExecution=w&&RunTeamsWorkRecords.currentExecutionOutsideHistory(w);
  if(selection.loading)body=RunTeamsSkeletons.region('task-detail',undefined,'pipelineWork.loading');else if(selection.error)body=RunTeamsLoadFailure.markup({variant:w?'local':'section',title:'无法读取任务',titleKey:'pipelineWork.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineWork.loading',error:selection.error,retry:`RunTeamsSourcePipelines.openWork(${selection.workflowId})`});else if(w){
-  workAuthorizationContext(w.snapshot_json?.employee_run_id??null);
-  const frozen=w.snapshot_json||{},wait=frozen.pipeline_waiting||{},definition=frozen.pipeline_work?.asset?.pipeline||s.data.pipeline,names=new Map([...definition.positions,...definition.states].map(p=>[p.key,p.name])),f=flowState(s,w.id);
+  if(!readOnly)workAuthorizationContext(w.snapshot_json?.employee_run_id??null);
+  const frozen=w.snapshot_json||{},wait=frozen.pipeline_waiting||{},definition=frozen.pipeline_work?.asset?.pipeline||s.data.pipeline,names=new Map([...definition.positions,...definition.states].map(p=>[p.key,p.name])),f=readOnly?{}:flowState(s,w.id);
   const topics=topicApprovalChoices(w);
   const parkedRun=parkedExecution(w,definition);
-  const preparationReason=f.preparation?.visit===frozen.pipeline_visit?f.preparation.reason:frozen.pipeline_setup_required?.reason;
+  const preparationReason=f.preparation&&f.preparation.visit===frozen.pipeline_visit?f.preparation.reason:frozen.pipeline_setup_required?.reason;
   const resultChecked=w.events?.some(event=>event.type==='workflow.result_checked'&&event.data_json?.visit===frozen.pipeline_visit);
   const stopped=!['ready','running','completed','canceled'].includes(w.state)&&!(frozen.pipeline_execution||{}).active;
   const canCheck=stopped&&(w.retry_mode==='verify'||frozen.pipeline_unresolved||frozen.pipeline_recovery_pending);
   if(f.error)interaction+=host().operationError(typeof f.error==='string'||f.error.key==='controlFailed'?{key:'controlFailed'}:f.error,{inline:true});
   const operationLabel=f.busy||(f.retry?'retryControl':'checkControl');
-  if(w.execution_blocked_by_restore){
+  if(readOnly){
+   interaction=`<p class="source-work-muted">${workLabel('recoveryReadOnly','核对上次操作前，可以查看任务和交付物。')}</p>`;
+  }else if(w.execution_blocked_by_restore){
    interaction=workLabel('restoredWork','这项任务已从备份恢复。你可以查看原执行记录，核对恢复前的操作结果。');
   }else if(f.pending){
    const stageRetry=f.pending.action==='retry';
@@ -1947,7 +1949,7 @@ function workDrawer(selection){const s=current(),w=selection.workflow;let body='
    if(resultChecked&&w.retry_mode==='verify')workActions=`<button type="button" class="btn" data-stage-recovery onclick="RunTeamsSourcePipelinePanels.flow('retry',true)" ${s.data.runtime.status==='running'?'':'disabled'}>${workLabel('confirmedRestart','确认未生效，重新执行')}</button>`;
    else workActions=`<button type="button" class="btn" onclick="RunTeamsSourcePipelinePanels.flow('recover')">${workLabel('checkExecutionResult','核对执行结果')}</button>`;
   }
-  body=workContent(selection,w,definition,names,interaction,workActions,statusEvent,currentExecution,parkedRun,resultChecked,preparationReason,labelChoicesWithSummary,topics.length>0&&s.data.runtime.status==='running');
+  body=workContent(selection,w,definition,names,interaction,workActions,statusEvent,currentExecution,parkedRun,resultChecked,preparationReason,labelChoicesWithSummary,topics.length>0&&s.data.runtime.status==='running',readOnly);
  }
  const definition=w?.snapshot_json?.pipeline_work?.asset?.pipeline||s.data?.pipeline;
  const progress=w?workProgress(w,definition,statusEvent,currentExecution,statusAction):'';

@@ -30,6 +30,8 @@
  const sameScope=s=>s?.scope===scope();
  const current=()=>S.surface==='source-pipeline'&&sameScope(S.sourcePipelineWorkspace)?S.sourcePipelineWorkspace:null;
  const matches=(s)=>!!s&&current()===s;
+ const recoveryBlocked=s=>!!(s?.recovering||s?.errorKey);
+ const recoveryReads=new Set(['workspace','work','records','settings']);
  function taskWorkspace(){
   const board=current();if(board)return board;
   const seen=new Set();let selection=S.sel;
@@ -46,6 +48,9 @@
  function leaveForBoard(){captureConversationPanelDraft();if(S.conversationPanel?.loading)++_conversationPanelLoadSequence;S.railMode='navigation';S._pendingRailMode='';saveRailLayout();}
  const creationRefused=error=>error.status===400||error.status===422||error.status===409&&error.code==='source_revision_conflict';
  async function request(action,data={},options={}){
+  const board=current();
+  if(board?.data&&recoveryBlocked(board)&&!recoveryReads.has(action)&&referenceKey(data.reference)===referenceKey(board.reference))
+   throw Error('请先核对上次的操作记录。');
   const token=scope(),configuration=action==='configuration'||action==='employee-configuration'||action==='work-configuration';
   const control=action==='control'||action==='control-operation',edit=action==='edit'||action==='edit-operation',flow=['flow','flow-operation','card','card-operation'].includes(action);let reply;
   try{reply=await api('/api/device/work/source-pipelines/'+action,'POST',data,{readPriority:options.readPriority,retryOnDisconnect:options.retryOnDisconnect,readCurrent:action==='records'||action==='catalog'||action==='trash-catalog'||action==='workspace'||action==='settings'||action==='work'||action==='asset-knowledge'&&!data.action,errorStatus:configuration||control||edit||flow});}
@@ -240,8 +245,9 @@
   workspaceCaptureCurrent({beforeRoute:true});leaveForBoard();cancelPageTransition();resetDetailWorkspace();
   S.surface='source-pipeline';S.corePipeline=null;S.chatId=null;S.chatMode='';
   const s={scope:token,storageScope:durableScope(),pageId:value.pageId,reference:value.session?.context?.source_pipeline_workspace||null,data:null,error:'',loading:true,view:'board',pending:null,composer:null};S.sourcePipelineWorkspace=s;render();
+  const recovery=RunTeamsWorkState.ready?null:readRecovery();
   try{
-   const [{entry,data}]=await Promise.all([loadRoute(value.pageId,version),RunTeamsWorkState.ready?null:RunTeamsWorkState.connect()]);
+   const {entry,data}=await loadRoute(value.pageId,version);
    if(sequence!==own||!matches(s))return;
    if(!entry){s.loading=false;s.error='找不到这个智能体团队';s.errorKey='pipelineBoard.missingPipeline';render();return;}
    s.routeEntry=entry;s.reference=entry.reference;s.name=data.name;s.requestedChat=value.session;
@@ -250,20 +256,43 @@
    s.data=data;
    try{sessionStorage.setItem(routeHintKey(),JSON.stringify({page_id:entry.page_id,reference:entry.reference}));}catch{}
    restoreMessageVisibility(s);
-   restorePendingCommands(s);s.loading=false;
+   s.loading=false;s.recovering=!!recovery;
    if(s.data===version?.workspace)s.creationMode=version.creationMode;
-   // Opening a dock can create a chat. Start that operation before the
-   // overview reads so its write cannot supersede the first panel responses.
-   void prepareDock(s);
+   if(!recovery)finishRecovery(s,true);
    RunTeamsHost.pipeline?.readCreationMode(s);
    render();
-   if(matches(s)&&panelQuery.get('results')==='1'&&window.RunTeamsSourcePipelinePanels){
+   let taskDetail;
+   const openResults=matches(s)&&panelQuery.get('results')==='1'&&window.RunTeamsSourcePipelinePanels;
+   if(openResults){
     const workflowId=Number(panelQuery.get('delivery')?.match(/^workflow-([0-9]+)$/)?.[1]);
-    if(Number.isSafeInteger(workflowId)&&workflowId>0)await openWork(workflowId,{showDeliveries:true});
-    else await RunTeamsSourcePipelinePanels.settings({activityExpanded:true});
+    if(Number.isSafeInteger(workflowId)&&workflowId>0)taskDetail=openWork(workflowId,{showDeliveries:true});
+    else s.openResults=true;
    }
+   if(recovery){
+    const ready=await recovery;if(!matches(s))return;
+    finishRecovery(s,ready);
+   }
+   if(taskDetail)await taskDetail;
+   if(matches(s)&&s.openResults&&!recoveryBlocked(s))await openOverviewResults(s);
   }catch(error){if(matches(s)){s.loading=false;s.error=error.message;}}
   if(matches(s))render();
+ }
+ async function readRecovery(reload=false){
+  try{await RunTeamsWorkState.connect(reload);return true;}catch{return false;}
+ }
+ function finishRecovery(s,ready){
+  s.recovering=false;
+  if(ready){
+   if(s.errorKey){s.error='';delete s.errorKey;}
+   restorePendingCommands(s);
+  }else{
+   s.error='无法核对上次的操作记录';s.errorKey='pipelineBoard.recoveryReadFailed';
+  }
+  if(!recoveryBlocked(s))void prepareDock(s);
+ }
+ async function openOverviewResults(s){
+  delete s.openResults;
+  if(!S.sel)await RunTeamsSourcePipelinePanels.settings({activityExpanded:true});
  }
  function restorePendingCommands(s){
   s.pending=loadPending(s);
@@ -274,11 +303,11 @@
  }
  async function retryRecovery(){
   const s=current();if(!s?.data||!s.errorKey)return;
-  try{await RunTeamsWorkState.connect(true);}catch{return;}
-  if(!matches(s))return;
-  s.error='';delete s.errorKey;
-  restorePendingCommands(s);
+  const ready=await readRecovery(true);if(!matches(s)||!ready)return;
+  finishRecovery(s,true);
+  if(!recoveryBlocked(s)&&S.sel?.id==='work')RunTeamsSourcePipelinePanels.mountSigningConfiguration(S.sel);
   render();
+  if(!recoveryBlocked(s)&&s.openResults)await openOverviewResults(s);
  }
  async function refresh({afterEdit=false,silent=false}={}){
   const s=taskWorkspace();if(!s?.reference||s.refreshReading&&!afterEdit)return false;
@@ -306,7 +335,7 @@
  // The board uses the same immutable workspace chat without navigating or sending.
  const workContext=()=>{const s=current();return s?.data&&!s.loading&&!s.error?s.workPanel||null:null;};
  async function ensureWorkContext(){
-  const s=current();if(!s?.data?.programs_available||s.loading||s.error)return null;
+  const s=current();if(!s?.data?.programs_available||s.loading||s.error||s.recovering)return null;
   if(s.workPanel)return s.workPanel;
   if(s.dockRequest){await s.dockRequest;return matches(s)?s.workPanel:null;}
   if(s.workReading)return s.workReading;
@@ -393,7 +422,7 @@
   };
   heading.replaceWith(input);window.RunTeamsLocale?.apply(input);input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
  }
- const canEditIcon=s=>s?.data?.ui?.mode==='creator'&&s.reference.schema==='runteams.local-pipeline-reference/1'&&!s.loading&&!s.errorKey;
+ const canEditIcon=s=>s?.data?.ui?.mode==='creator'&&s.reference.schema==='runteams.local-pipeline-reference/1'&&!s.loading&&!recoveryBlocked(s);
  function editIcon(event){
   const s=current();if(!canEditIcon(s))return;
   return openWorkerAvatarPicker(event,{
@@ -440,7 +469,7 @@
  function header(){
   const s=current();if(!s)return '';
   if(s.loading)return RunTeamsSkeletons.workspaceHeader({pipeline:true});
-  const name=s.data?.name||s.name||'智能体团队',disabled=s.loading||!!s.errorKey||!s.data;
+  const name=s.data?.name||s.name||'智能体团队',disabled=s.loading||recoveryBlocked(s)||!s.data;
   const canRename=!disabled&&s.data.ui.mode==='creator'&&s.reference.schema==='runteams.local-pipeline-reference/1';
   const titleAttributes=`${s.data?.name||s.name?'':' data-app-i18n="pipelineBoard.pipeline"'}${canRename?` role="button" tabindex="0" data-pipeline-rename data-app-i18n-aria-label="pipelineBoard.rename" data-app-i18n-vars="${esc(JSON.stringify({name}))}"`+' aria-label="'+esc(name)+'，编辑智能体团队名称" onclick="RunTeamsSourcePipelines.editName(event)" onkeydown="RunTeamsSourcePipelines.editName(event)"':''}`;
   const icon=`<span class="conversation-panel-context-icon bot">${pipelineIcon(s)}</span>`;
@@ -451,7 +480,7 @@
   return RunTeamsShell.pageHeader(icon+heading,controls,true);
  }
  function boardEmpty(s,columns,cards){
-  if(s.error||s.pending)return '';
+  if(s.error||s.pending||s.recovering)return '';
   const visible=new Set(columns.map(column=>column.key));
   if(cards.some(card=>visible.has(card.cursor_key)))return '';
   let key='empty',label='从岗位新建任务，开始这个智能体团队的工作。';
@@ -476,9 +505,10 @@
  function workspaceFeedback(s){
   if(!s?.data)return '';
   const hasCards=boardWorkflows(s).length>0;
-  const noteKey=s.errorKey?undefined:hasCards?'pipelineBoard.cachedBoard':'pipelineBoard.cachedEmptyBoard';
-  const notice=s.error?RunTeamsLoadFailure.markup({variant:'local',title:s.errorKey?s.error:'无法更新进度',titleKey:s.errorKey||'pipelineBoard.refreshFailed',
-   note:noteKey?(hasCards?'正在显示上次载入的看板。':'上次载入看板时还没有任务。'):'',noteKey,
+  const noteKey=s.errorKey?'pipelineBoard.recoveryReadHint':hasCards?'pipelineBoard.cachedBoard':'pipelineBoard.cachedEmptyBoard';
+  const notice=s.recovering?'<p class="source-pipeline-runtime-checking" role="status" data-app-i18n="pipelineBoard.recoveryReading">正在核对操作记录…</p>':
+   s.error?RunTeamsLoadFailure.markup({variant:'local',title:s.errorKey?s.error:'无法更新进度',titleKey:s.errorKey||'pipelineBoard.refreshFailed',
+   note:s.errorKey?'仍可查看任务和交付物。':hasCards?'正在显示上次载入的看板。':'上次载入看板时还没有任务。',noteKey,
    labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',retry:s.errorKey?'RunTeamsSourcePipelines.retryRecovery()':'RunTeamsSourcePipelines.retryBoard()'}):'';
   let runtime='';
   if(s.controlBusy==='checking'){
@@ -500,11 +530,12 @@
   if(!s.data)return `<main class="home-workspace">${RunTeamsLoadFailure.markup({variant:'page',title:s.errorKey?s.error:"无法读取智能体团队",titleKey:s.errorKey||'pipelineBoard.readFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:s.error,retry:'applyAppRoute()'})}</main>`;
   captureComposer(s);
   const columns=RunTeamsSourcePipelinePanels.columns(s);
-  const checkColumn=!s.errorKey&&s.pending&&(columns.find(column=>column.key===s.pending.start_column_key)||columns[0]);
+  const locked=recoveryBlocked(s);
+  const checkColumn=!locked&&s.pending&&(columns.find(column=>column.key===s.pending.start_column_key)||columns[0]);
   const cards=boardWorkflows(s).map(row=>({...row,task:{title:row.title,payload_json:{objective:row.objective}},pipeline_reference:s.reference}));
   const html=columns.map(column=>{
    const items=cards.filter(row=>row.cursor_key===column.key);
-   const accepts=['employee','approval'].includes(column.kind),canCheck=column===checkColumn,canRun=!s.errorKey&&!s.pending&&s.data.runtime.status==='running';
+   const accepts=['employee','approval'].includes(column.kind),canCheck=column===checkColumn,canRun=!locked&&!s.pending&&s.data.runtime.status==='running';
    const selected=S.sel?.type==='source-pipeline'&&S.sel.id==='position'&&S.sel.positionKey===column.key,deferred=s.composerDrafts?.[column.key];
    const key=esc(column.key),name=esc(column.name);
    const missingTarget=Object.hasOwn(s.data.missing_route_targets||{},column.key);
@@ -512,17 +543,18 @@
     `<span class="pipeline-upstream-warning" role="img" aria-label="下游目标已删除" title="请在工作下游中重新选择目标。" data-app-i18n-aria-label="pipelineBoard.missingTarget" data-app-i18n-title="pipelineBoard.missingTargetHint">${ICON('alert')}</span>`:
     s.data.upstream_issues&&Object.hasOwn(s.data.upstream_issues,column.key)
     ? `<span class="pipeline-upstream-warning" role="img" aria-label="缺少上游岗位" title="需要上游交付。请在上游岗位的「工作下游」中选择此岗位。" data-app-i18n-aria-label="pipelineBoard.upstreamMissing" data-app-i18n-title="pipelineBoard.upstreamHint">${ICON('alert')}</span>` : '';
-   const more=`<button type="button" class="column-more" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="更多列操作" aria-label="${name}的更多操作" data-app-i18n-title="pipelineBoard.columnActions" data-app-i18n-aria-label="pipelineBoard.columnActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:column.name}))}" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)">${ICON('more')}</button>`;
-   return `<div class="col ${accepts?'column-job':'column-status core-state-column'} column-color-${esc(column.tone)} core-pipeline-column${selected?' sel':''}"><div class="col-surface" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnClick(event,this.dataset.position)"><div class="chd k-${esc(column.kind)}" data-position="${key}" oncontextmenu="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)"><button type="button" class="column-worker-title" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.position(this.dataset.position)">${RunTeamsSourcePipelinePanels.columnAvatar(column)}<span class="t">${name}</span>${warning}</button><div class="column-actions">${more}</div></div><div class="lane" data-node-id="${esc(column.key)}">${items.map(row=>coreWorkflowCard(row,column.kind)).join('')}${s.composer?.position===column.key?composeCard(s,column):deferred&&(deferred.autoStartAt||deferred.submitError||deferred.error)?queuedComposeCard(s,column,deferred):`<button type="button" class="addcard core-add-task" data-position="${esc(column.key)}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)" ${canRun||canCheck?'':'disabled'}>${ICON(canCheck?'check':'plus')}<span data-app-i18n="pipelineBoard.${canCheck?'checkTask':'newTask'}">${canCheck?'核对任务状态':'新建任务'}</span></button>`}</div></div></div>`;
+   const more=locked?'':`<button type="button" class="column-more" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="更多列操作" aria-label="${name}的更多操作" data-app-i18n-title="pipelineBoard.columnActions" data-app-i18n-aria-label="pipelineBoard.columnActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:column.name}))}" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)">${ICON('more')}</button>`;
+   return `<div class="col ${accepts?'column-job':'column-status core-state-column'} column-color-${esc(column.tone)} core-pipeline-column${selected?' sel':''}"><div class="col-surface" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnClick(event,this.dataset.position)"><div class="chd k-${esc(column.kind)}" data-position="${key}" oncontextmenu="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)"><button type="button" class="column-worker-title" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.position(this.dataset.position)" ${locked?'disabled':''}>${RunTeamsSourcePipelinePanels.columnAvatar(column)}<span class="t">${name}</span>${warning}</button><div class="column-actions">${more}</div></div><div class="lane" data-node-id="${esc(column.key)}">${items.map(row=>coreWorkflowCard(row,column.kind)).join('')}${!locked&&s.composer?.position===column.key?composeCard(s,column):!locked&&deferred&&(deferred.autoStartAt||deferred.submitError||deferred.error)?queuedComposeCard(s,column,deferred):`<button type="button" class="addcard core-add-task" data-position="${esc(column.key)}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)" ${canRun||canCheck?'':'disabled'}>${ICON(canCheck?'check':'plus')}<span data-app-i18n="pipelineBoard.${canCheck?'checkTask':'newTask'}">${canCheck?'核对任务状态':'新建任务'}</span></button>`}</div></div></div>`;
   }).join('');
-  const addStage=s.data.ui.mode==='creator'?'<div class="col"><button type="button" class="draft-column-trigger source-pipeline-add-stage" aria-haspopup="dialog" aria-expanded="false" onclick="RunTeamsSourcePipelinePanels.addStageMenu(this)" '+(s.error?'disabled':'')+'>'+ICON('plus')+'<span class="t" data-app-i18n="pipelineBoard.newStage">新环节</span></button></div>':'';
-  return `<main class="home-workspace source-pipeline-workspace" aria-label="智能体团队工作区" data-app-i18n-aria-label="pipelineBoard.workspace"><section class="board core-pipeline-board" aria-label="任务看板" data-app-i18n-aria-label="pipelineBoard.taskBoard"><div class="cols">${html}${addStage}</div>${!columns.length?'<button type="button" class="btn ghost source-pipeline-add-role" onclick="RunTeamsSourcePipelinePanels.columnMenu(event)" data-app-i18n="pipelineEditor.editGroup">编辑分组</button>':''}${boardEmpty(s,columns,cards)}</section></main>`;
+  const addStage=!locked&&s.data.ui.mode==='creator'?'<div class="col"><button type="button" class="draft-column-trigger source-pipeline-add-stage" aria-haspopup="dialog" aria-expanded="false" onclick="RunTeamsSourcePipelinePanels.addStageMenu(this)" '+(s.error?'disabled':'')+'>'+ICON('plus')+'<span class="t" data-app-i18n="pipelineBoard.newStage">新环节</span></button></div>':'';
+  return `<main class="home-workspace source-pipeline-workspace" aria-label="智能体团队工作区" data-app-i18n-aria-label="pipelineBoard.workspace"><section class="board core-pipeline-board" aria-label="任务看板" data-app-i18n-aria-label="pipelineBoard.taskBoard"><div class="cols">${html}${addStage}</div>${!columns.length&&!locked?'<button type="button" class="btn ghost source-pipeline-add-role" onclick="RunTeamsSourcePipelinePanels.columnMenu(event)" data-app-i18n="pipelineEditor.editGroup">编辑分组</button>':''}${boardEmpty(s,columns,cards)}</section></main>`;
  }
  function dockPanel(s=current()){
   const panel=S.conversationPanel;
   return s?.workPanel&&panel&&!panel.loading&&!panel.error&&String(s.workPanel.id)===String(panel.id)?panel:null;
  }
  async function prepareDock(s){
+  if(recoveryBlocked(s))return null;
   if(dockPanel(s))return dockPanel(s);
   if(s.dockRequest)return s.dockRequest;
   s.dockError=false;
@@ -669,7 +701,7 @@
   return true;
  }
  async function control(action){
-  const s=current();if(!s?.data||s.errorKey||s.controlBusy)return;
+  const s=current();if(!s?.data||recoveryBlocked(s)||s.controlBusy)return;
   if(action!=='pause'&&!s.controlPending&&warnRoutingIssues(s.data))return;
   // Preserve the exact command until its receipt is known. Update never starts.
   const previous=s.controlPending,focus=document.activeElement?.matches?.('.source-pipeline-runtime-action,[data-pipeline-runtime-recovery]');
@@ -740,7 +772,7 @@
   return s.cardStates[id];
  }
  function cardFeedback(row){
-  const s=current();if(!s||referenceKey(row.pipeline_reference)!==referenceKey(s.reference))return '';
+  const s=current();if(!s||recoveryBlocked(s)||referenceKey(row.pipeline_reference)!==referenceKey(s.reference))return '';
   const f=cardState(s,row.id);
   if(f.readFailed)return RunTeamsLoadFailure.markup({variant:'section',compact:true,className:'task-card-feedback',
    title:'任务操作记录暂时无法读取。',titleKey:'pipelineBoard.cardReadFailed'});
@@ -777,12 +809,12 @@
   return items;
  }
  function cardMenu(event,id){
-  event.preventDefault();event.stopPropagation();const s=current(),row=s?.data?.workflows.find(row=>Number(row.id)===Number(id));if(!row)return;
+  event.preventDefault();event.stopPropagation();const s=current(),row=s?.data?.workflows.find(row=>Number(row.id)===Number(id));if(!row||recoveryBlocked(s))return;
   const anchor=event.currentTarget,card=anchor.closest('.card'),items=cardMenuItems(s,row,cardState(s,id));
   openCardMenu(anchor,items,{variant:'cardContext',align:'right',positionAnchor:card,keyboardReturn:()=>document.querySelector(`.source-pipeline-workspace [data-workflow-id="${Number(id)}"]`),...(event.type==='contextmenu'?{at:{x:event.clientX,y:event.clientY}}:{})});
  }
  async function cardCommand(id,action,extra={}){
-  const s=current(),row=s?.data?.workflows.find(row=>Number(row.id)===Number(id));if(!row)return null;
+  const s=current(),row=s?.data?.workflows.find(row=>Number(row.id)===Number(id));if(!row||recoveryBlocked(s))return null;
   const f=cardState(s,id);if(f.busy)return null;
   if(!f.pending){if(!action||!row.card_actions?.visit)return null;f.pending={operation_id:crypto.randomUUID(),reference:s.reference,workflow_id:Number(id),expected_visit:row.card_actions.visit,action,...extra};f.unknown=false;}
   const command=f.pending;
@@ -944,7 +976,7 @@
   return `<div class="card title-only" oncontextmenu="RunTeamsSourcePipelines.draftMenu(event,this.dataset.position)" role="button" tabindex="0" data-position="${esc(c.position)}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)" onkeydown="if(event.target===this){if(event.key==='ContextMenu'||event.key==='F10'&&event.shiftKey)RunTeamsSourcePipelines.draftMenu(event,this.dataset.position);else if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}}"><div class="card-head"><div class="tt">${esc(c.title)}</div><span class="card-status ${c.submitError||c.error?'blocked':'queue'}" title="${esc(label)}" aria-label="${esc(label)}"><i class="d"></i></span></div></div>`;
  }
  async function compose(position,retry=false){
-  const s=current();if(!s?.data||s.errorKey)return;
+  const s=current();if(!s?.data||recoveryBlocked(s))return;
   if(!s.pending&&warnRoutingIssues(s.data))return;
   if(requestDetailWorkspaceLeave(()=>compose(position,retry)))return;
   if(!RunTeamsSourcePipelinePanels.columns(s).some(column=>column.key===position))return;
@@ -971,7 +1003,7 @@
   return `<section id="source_pipeline_task" tabindex="-1" class="card ${compact?'title-only':''} source-pipeline-inline-task" data-position="${esc(c.position)}" aria-label="新建任务" data-app-i18n-aria-label="pipelineBoard.newTask" aria-busy="${!!(busy||c.loading)}" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()" oninput="RunTeamsSourcePipelines.composeDraft(this)" oncontextmenu="RunTeamsSourcePipelines.draftMenu(event,this.dataset.position)" onfocusin="RunTeamsSourcePipelines.composerFocusin(event)" onfocusout="RunTeamsSourcePipelines.composerFocusout(event)" onkeydown="RunTeamsSourcePipelines.composerKeydown(event)"><div class="card-head"><input id="source_pipeline_title" name="title" class="tt" aria-label="任务名称" data-app-i18n-aria-label="pipelineBoard.taskName" placeholder="新任务" data-app-i18n-placeholder="pipelineBoard.newTaskPlaceholder" value="${esc(pending?.title||c.title||'')}" autocomplete="off" maxlength="200" ${disabled?'disabled':''}>${c.autoStartAt?`<span class="card-status queue" data-start-pending title="${esc(queueStatus.label)}" aria-label="${esc(queueStatus.label)}" data-app-i18n-title="${queueStatus.key}" data-app-i18n-aria-label="${queueStatus.key}"><i class="d"></i></span>`:''}</div>${body}${action}${status}</section>`;
  }
  async function submit(s=current(),composer=s?.composer){
-  if(!s||!sameScope(s)||s.errorKey||s.sending||s.pending&&s.pendingComposer&&s.pendingComposer!==composer)return;
+  if(!s||!sameScope(s)||recoveryBlocked(s)||s.sending||s.pending&&s.pendingComposer&&s.pendingComposer!==composer)return;
   const form=matches(s)&&s.composer===composer?document.getElementById('source_pipeline_task'):null;
   const selection=S.sel,focused=form&&document.activeElement?.closest?.('.source-pipeline-inline-task');
   if(!s.pending){
@@ -1104,7 +1136,8 @@
   retainActivity(owner,RunTeamsWorkRecords.currentExecutionOutsideHistory(reply.workflow));
   Object.assign(owner,{workflow:reply.workflow,inputContract:reply.input_contract,taskConfiguration:reply.task_configuration,
    signingSetup:reply.signing_setup,humanRequest:reply.human_request,loading:false,error:''});
-  RunTeamsSourcePipelinePanels.mountSigningConfiguration(owner);
+  const s=taskWorkspace();
+  if(!s.recovering&&!s.errorKey)RunTeamsSourcePipelinePanels.mountSigningConfiguration(owner);
   return true;
  }
  async function refreshOpenWork(s,owner,{force=false}={}){
