@@ -89,11 +89,9 @@ def _restored_asset(current, historical):
     graph = {key: value for key, value in current['pipeline'].items() if key not in flow_fields}
     graph.update({key: value for key, value in historical['pipeline'].items() if key in flow_fields})
     needed = {position.get('employee_ref') for position in graph['positions']}
-    members = {member['ref']: member for member in historical['employees'] if member['ref'] in needed}
-    # Maintain the current ordering where possible. Only the historical graph's
-    # referenced assignments are carried into the draft.
-    ordered_refs = dict.fromkeys([member['ref'] for member in current['employees']] + list(members))
-    return {**current, 'pipeline': graph, 'employees': [members[ref] for ref in ordered_refs if ref in members]}
+    members = {member['ref']: member for member in current['employees']}
+    members.update((member['ref'], member) for member in historical['employees'] if member['ref'] in needed)
+    return {**current, 'pipeline': graph, 'employees': list(members.values())}
 
 
 def _restore_request(message):

@@ -7,8 +7,9 @@ from runteams_core.employees.employee_references import SOURCE_SCHEMA
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines import source_pipeline_workspace as workspace
 
-OPERATIONS = ('staffing_choices', 'save_staffing')
-REQUIRED = {'staffing_choices': set(), 'save_staffing': {'source_revision', 'intent', 'choice_id', 'position_key'}}
+OPERATIONS = ('staffing_choices', 'save_staffing', 'add_member')
+REQUIRED = {'staffing_choices': set(), 'add_member': {'source_revision', 'intent', 'choice_id'},
+            'save_staffing': {'source_revision', 'intent', 'choice_id', 'position_key'}}
 OPTIONAL = {'staffing_choices': {'query'}, 'save_staffing': {'position_name', 'edges'}}
 PROPERTIES = {
     'query': {'type': 'string', 'minLength': 1, 'maxLength': 160,
@@ -21,13 +22,14 @@ PROPERTIES = {
                       'description': 'Name of the new employee role. Omit when changing an existing assignment.'},
 }
 DESCRIPTION = (
-    ' For author drafts, staffing_choices lists employee skills actually available in the team editor. '
+    ' For author drafts, staffing_choices finds available employee versions to recruit. Use add_member to add a member without creating a board role. '
     'Use save_staffing to replace an employee assignment or add a staffed role; flow-order drafts only need edges for explicit overrides; '
     'copy the choice_id and inspected source_revision. This saves a draft only.'
 )
 GUIDANCE = (
     '\n\n# 用实际员工和技能编辑作者团队草稿\n'
     '要查询员工技能或换岗，先用 inspect_draft 核对岗位，再用 staffing_choices 查可选员工和技能。'
+    '如果只要求添加团队成员，用 add_member 登记员工，保留现有岗位和流转。'
     '需要缩小结果时用 query 搜索员工名、技能名、项目名或版本。若有重名员工、多个技能或不同版本，'
     '且不能从本轮指令唯一确定，用返回的名称、项目或版本让用户选。只用工具返回的精确 choice_id。'
     '用户本轮明确要求保存时，用 save_staffing 传岗位 key、刚核对的 source_revision 和明确指令原话 intent。'
@@ -60,6 +62,24 @@ def _choices(core, runtime, query):
             'remaining': len(candidates) - len(shown), 'unavailable_employees': len(directory['errors'])}
 
 
+def _member(asset, reference, choice, operation_id, key):
+    selected = choice['reference']
+    embedded = selected['schema'] == SOURCE_SCHEMA and selected['source_id'] == reference['source_id']
+    pin = choice['dependency']
+    for member in asset['employees']:
+        if 'dependency' in member:
+            if _pin_identity(member['dependency']) == _pin_identity(pin):
+                break
+        elif embedded and member['source'] == selected['employee_source']:
+            break
+    else:
+        member_id = uuid.uuid5(uuid.UUID(operation_id), key).hex
+        member = {'ref': 'e-' + member_id[:12],
+                  **({'source': selected['employee_source']} if embedded else {'dependency': deepcopy(pin)})}
+        asset['employees'].append(member)
+    return member
+
+
 def _staff(previous, reference, choice, arguments, operation_id):
     asset = deepcopy(previous)
     graph = asset['pipeline']
@@ -77,23 +97,8 @@ def _staff(previous, reference, choice, arguments, operation_id):
     elif position['kind'] != 'employee' or 'position_name' in arguments:
         raise ContractError('只能更换现有员工岗位的负责人，或用新编号添加岗位。')
 
-    selected = choice['reference']
-    embedded = selected['schema'] == SOURCE_SCHEMA and selected['source_id'] == reference['source_id']
-    pin = choice['dependency']
-    for member in asset['employees']:
-        if 'dependency' in member:
-            if _pin_identity(member['dependency']) == _pin_identity(pin):
-                break
-        elif embedded and member['source'] == selected['employee_source']:
-            break
-    else:
-        member_id = uuid.uuid5(uuid.UUID(operation_id), key).hex
-        member = {'ref': 'e-' + member_id[:12],
-                  **({'source': selected['employee_source']} if embedded else {'dependency': deepcopy(pin)})}
-        asset['employees'].append(member)
+    member = _member(asset, reference, choice, operation_id, key)
     position.update(employee_ref=member['ref'], skill_key=choice['skill_key'])
-    in_use = {item.get('employee_ref') for item in graph['positions']}
-    asset['employees'] = [member for member in asset['employees'] if member['ref'] in in_use]
     if 'edges' in arguments:
         graph['edges'] = arguments['edges']
     return asset
@@ -117,11 +122,16 @@ def execute(core, runtime, arguments, *, save, draft_message):
                 entry['source']['reference'] == reference for entry in workspace.source_staffing_entries(errors={})):
             raise ContractError('所选员工已不在可用目录中，请重新选择。')
         operation_id = turn.operation_id(0, 'save_draft')
-        selection.update(employee_name=choice['employee_name'], skill_name=choice['skill_name'],
-                         version=choice['version'], position_key=arguments['position_key'])
+        selection.update(employee_name=choice['employee_name'], skill_name=choice['skill_name'], version=choice['version'])
+        if arguments['operation'] == 'add_member':
+            asset = deepcopy(previous)
+            member = _member(asset, turn.reference, choice, operation_id, arguments['choice_id'])
+            selection['member_ref'] = member['ref']
+            return asset
+        selection['position_key'] = arguments['position_key']
         return _staff(previous, turn.reference, choice, arguments, operation_id)
 
     result = save(core, runtime, arguments, transform=transform)
     if selection and result.get('status') in ('unchanged', 'saved'):
-        result = {**result, 'assignment': selection}
+        result = {**result, ('member' if arguments['operation'] == 'add_member' else 'assignment'): selection}
     return result

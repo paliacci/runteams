@@ -15,8 +15,8 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261021-contrast" />
 <!-- runteams-support-config -->
 
-<script src="/ui/locale-zh-cn.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer"></script>
-<script src="/ui/locale-en.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer"></script>
+<script src="/ui/locale-zh-cn.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members"></script>
+<script src="/ui/locale-en.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members"></script>
 <script src="/ui/locale.js?v=workspace-chrome-20261104.locale-review"></script>
 <script data-runteams-appearance>
 // Device appearance setting: apply before styles and the first rendered frame.
@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="/modules/account.css?v=model-channel-copy-20261104.mcp-tests.composio-sessions" />
 
 
-<link rel="stylesheet" href="/ui/shell.css?v=drawer-cleanup-20261120" />
+<link rel="stylesheet" href="/ui/shell.css?v=drawer-cleanup-20261120.team-members" />
 
 
 
@@ -106,7 +106,7 @@
 <script src="/ui/source-pipelines.js?v=visible-employees.route-receipt.board-first.pipeline-chat-motion-20261121.inline-activity.object-urls.owned-chats.canonical.short8.version-check.2.asset-missing-1.missing-art-2"></script>
 <script src="/ui/configuration-fields.js?v=task-revenuecat-20261106.configuration-autosave.silent-autosave.credential-filename.credential-selection.shared-credential-controls.credential-configured-field.explicit-credential-entry.direct-secret-input.reveal-saved-credential.masked-credential-edit.shared-config-input-style.asset-guide-polish-1"></script>
 <script src="/ui/configuration-form.js?v=shared-configuration-form-20261106.4.configuration-autosave.2.silent-autosave"></script>
-<script src="/ui/source-pipeline-panels.js?v=footer-order-20261120.inline-activity.shared-toolbar.market-states.chat-setup-2.role-empty.first-stage.stable-drawer.description.placement.remove-step.drawer"></script>
+<script src="/ui/source-pipeline-panels.js?v=footer-order-20261120.inline-activity.shared-toolbar.market-states.chat-setup-2.role-empty.first-stage.stable-drawer.description.placement.remove-step.drawer.team-members"></script>
 
 <script src="/ui/employee-directory.js?v=home-activity.home-session-overlap.complete-roster.employee-link-resolution.employee-conversation-loading-20261105.employee-roster-20261105.employee-switch-first-paint-20261105.employee-pending-selection-20261105.employee-resource-default-20261105.unified-employee-conversation.trash-menu-style.stable-roster-order.sidebar-scroll-dismiss.employee-conversation-summary.cloud-employee-protection-20261113.local-creation-switch-restore.1.drawer-alignment.object-urls.owned-chats.canonical2.source-recovery.pending-source-chats.asset-missing-1.missing-art-2"></script>
 <script src="/modules/employee.js?v=work-permission-settings-20261105.trash-menu-style.cloud-employee-protection-20261113.employee-workbench.2.work-apps.1.identity-revision"></script>
@@ -7809,7 +7809,6 @@ function botListUpdateFade(scroll){
 }
 function botListSyncScroll(position){
   const scroll=document.querySelector('.bot-list-scroll');
-  botListSyncGroupTitles(scroll);
   if(!scroll)return;
   botListSyncSelection(scroll);
   bindSearchInput(scroll.querySelector('#bot_list_search'),botListSearchInput);
@@ -7827,14 +7826,14 @@ function botListSyncScroll(position){
 function botListSearchQuery(){return String(_botListQuery||"").trim();}
 function botListVisibleEmployees(pinned){
  const query=botListSearchQuery().toLowerCase();
- return RunTeamsEmployeeDirectory.current().filter(entry=>!RunTeamsHost.assets?.placeholderEmployee?.(entry)&&(query?entry.record.name.toLowerCase().includes(query):
+ return RunTeamsEmployeeDirectory.current().filter(entry=>!entry.membershipPending&&!RunTeamsHost.assets?.placeholderEmployee?.(entry)&&(query?entry.record.name.toLowerCase().includes(query):
    pinned.has(entry.key)||entry.pipeline_groups?.length||entry.source||entry.open.action!=='work'||entry.record.history_only||employeeDirectAssignment(entry.record)||employeeHasConversation(entry.record)));
 }
 function botListSearchInput(input){
   if(_botListQuery===input.value)return;
   _botListQuery=input.value;
   const list=document.querySelector(".bot-list");
-  if(list){list.innerHTML=botListRowsMarkup();botListSyncSelection(list);botListSyncGroupTitles(list);}
+  if(list){list.innerHTML=botListRowsMarkup();botListSyncSelection(list);}
   else refreshBotList();
 }
 function botListSearchKeydown(event){
@@ -7864,41 +7863,21 @@ function botListDeskRow(entry,groupKey=''){
 
 function botListToggleGroup(button){
  const key=button.dataset.employeeGroupKey,expanded=button.getAttribute('aria-expanded')!=='true';
- if(expanded)_botListExpandedGroups.add(key);else _botListExpandedGroups.delete(key);
+ if(!botListSearchQuery()){if(expanded)_botListExpandedGroups.add(key);else _botListExpandedGroups.delete(key);}
  button.setAttribute('aria-expanded',String(expanded));
  button.nextElementSibling.hidden=!expanded;
 }
-function botListFitGroupTitle(title){
- const pair=title.querySelector('.bot-list-group-pair');
- title.classList.toggle('has-pair',pair.getBoundingClientRect().width<=title.clientWidth);
-}
-const _botListGroupTitleObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
- for(const {target} of entries)botListFitGroupTitle(target.closest('.bot-list-group-title'));
-}):null;
-function botListSyncGroupTitles(root){
- _botListGroupTitleObserver?.disconnect();
- for(const title of root?.querySelectorAll('.bot-list-group-title[data-employee-pair]')||[]){
-  botListFitGroupTitle(title);
-  _botListGroupTitleObserver?.observe(title);
-  _botListGroupTitleObserver?.observe(title.querySelector('.bot-list-group-pair'));
- }
-}
 function botListGroupMarkup({key,name,employees}){
  employees.sort((a,b)=>a.order-b.order);
- const first=employees[0].entry.record,count=employees.length,expanded=_botListExpandedGroups.has(key);
- const id='employee-group-'+encodeURIComponent(key),sourceVars={name};
- const sourceKey='shell.employeePipelineGroupSource',sizeKey=count===1?'shell.employeePipelineGroupSizeOne':'shell.employeePipelineGroupSize';
- const moreKey='shell.employeePipelineGroupMore',pairKey=count===2?'shell.employeePipelineGroupPair':'shell.employeePipelineGroupPairMore';
- const pairVars={first:first.name,second:employees[1]?.entry.record.name||''};
- const title=count===1?esc(first.name):
-  `<span class="bot-list-group-short"><span class="bot-list-group-name">${esc(first.name)}</span><span class="bot-list-group-more" data-app-i18n="${moreKey}">${esc(RunTeamsLocale.t(moreKey))}</span></span>
-   <span class="bot-list-group-pair" data-app-i18n="${pairKey}" data-app-i18n-vars="${esc(JSON.stringify(pairVars))}">${esc(RunTeamsLocale.t(pairKey,pairVars))}</span>`;
+ const first=employees[0].entry.record,count=employees.length,expanded=!!botListSearchQuery()||_botListExpandedGroups.has(key);
+ const id='employee-group-'+encodeURIComponent(key);
+ const sizeKey=count===1?'shell.employeePipelineGroupSizeOne':'shell.employeePipelineGroupSize';
  const avatars=count===1?workerAvatarMarkup(first):
   `<span class="bot-list-group-avatars" aria-hidden="true">${employees.slice(0,3).map(({entry})=>`<span class="bot-list-group-avatar">${workerAvatarMarkup(entry.record)}</span>`).join('')}</span>`;
  return `<div class="bot-list-group">
   <button class="bot-list-row rt-list-row bot-list-group-toggle" type="button" data-employee-group-key="${esc(key)}" aria-expanded="${expanded}" aria-controls="${esc(id)}" onclick="botListToggleGroup(this)">
-   ${avatars}<span class="bot-list-copy"><span class="bot-list-head"><b class="bot-list-group-title" title="${esc(first.name)}"${count>1?' data-employee-pair':''}>${title}</b></span>
-    <small class="bot-list-group-description"><span class="bot-list-group-name" data-app-i18n="${sourceKey}" data-app-i18n-vars="${esc(JSON.stringify(sourceVars))}">${esc(RunTeamsLocale.t(sourceKey,sourceVars))}</span><span class="bot-list-group-more" data-app-i18n="${sizeKey}" data-app-i18n-vars="${esc(JSON.stringify({count}))}">${esc(RunTeamsLocale.t(sizeKey,{count}))}</span></small></span>
+   ${avatars}<span class="bot-list-copy"><span class="bot-list-head"><b>${esc(name)}</b></span>
+    <small data-app-i18n="${sizeKey}" data-app-i18n-vars="${esc(JSON.stringify({count}))}">${esc(RunTeamsLocale.t(sizeKey,{count}))}</small></span>
    <span class="bot-list-group-chevron" aria-hidden="true">${ICON('chev')}</span>
   </button>
   <div class="bot-list-group-members" id="${esc(id)}"${expanded?'':' hidden'}>${employees.map(({entry})=>botListDeskRow(entry,key)).join('')}</div>
@@ -7906,11 +7885,10 @@ function botListGroupMarkup({key,name,employees}){
 }
 function botListEmployeeRows(employees,pinned){
  const byKey=new Map(employees.map(entry=>[entry.key,entry]));
- const rows=[...pinned].map(key=>byKey.get(key)).filter(Boolean).map(entry=>botListDeskRow(entry));
- const groups=new Map(),searching=!!botListSearchQuery();
+ const rows=[...pinned].map(key=>byKey.get(key)).filter(entry=>entry&&!entry.pipeline_groups?.length).map(entry=>botListDeskRow(entry));
+ const groups=new Map();
  for(const entry of employees){
-  if(pinned.has(entry.key))continue;
-  if(searching||!entry.pipeline_groups?.length){rows.push(botListDeskRow(entry));continue;}
+  if(!entry.pipeline_groups?.length){if(!pinned.has(entry.key))rows.push(botListDeskRow(entry));continue;}
   for(const {key,name,order} of entry.pipeline_groups){
    if(!groups.has(key))groups.set(key,{key,name,employees:[]});
    groups.get(key).employees.push({entry,order});

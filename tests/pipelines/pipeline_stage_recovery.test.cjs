@@ -6,8 +6,8 @@ const vm = require('node:vm');
 const panels = fs.readFileSync('web/ui/source-pipeline-panels.js', 'utf8');
 const addStage = panels.slice(panels.indexOf('async function addStageMenu('), panels.indexOf('const defaultTone='));
 
-test('stage menu waits for both settings and employee choices already being read', async () => {
-  const workspace = {reference: {}}, panel = {}, requests = [];
+test('stage menu reads member skills from the same settings snapshot as the board', async () => {
+  const workspace = {reference: {source_id: 'team'}}, panel = {}, requests = [];
   const context = vm.createContext({
     S: {sel: {type: 'source-pipeline', id: 'settings'}},
     current: () => workspace, owned: value => value === workspace, state: () => panel, render() {},
@@ -16,20 +16,16 @@ test('stage menu waits for both settings and employee choices already being read
     }}),
   });
   vm.runInContext(panels.slice(panels.indexOf('async function read(s='), panels.indexOf('function draft()')) +
-    panels.slice(panels.indexOf('async function readEmployeeChoices()'), panels.indexOf('function employeeChoicesStatus')), context);
-  const settings = context.read(), choices = context.readEmployeeChoices();
-  const fromMenu = Promise.all([context.read(), context.readEmployeeChoices()]).then(() => {
-    assert.equal(panel.data.source_revision, 'revision');
-    assert.equal(panel.choices.length, 1);
-  });
+    panels.slice(panels.indexOf('function teamRoleChoices('), panels.indexOf('const stagePresets')), context);
+  const reads = [context.read(), context.read()];
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(requests.map(r => r.action), ['settings', 'creation-choices']);
-  assert.equal(requests[0].body.include_configuration, true);
-  requests[0].resolve({source_revision: 'revision', configuration_states: {}});
-  requests[1].resolve({items: [{skill_key: 'review'}]});
-  await Promise.all([settings, choices, fromMenu]);
-  assert.equal(panel.loading, false);
-  assert.equal(panel.choicesLoading, false);
+  assert.deepEqual(requests.map(r => r.action), ['settings']);
+  assert.deepEqual(requests[0].body.reference, workspace.reference);
+  const members = [{member_ref:'reviewer', name:'Reviewer', positions:[], skills:[{key:'review',name:'Review'}]}];
+  requests[0].resolve({source_revision:'revision', employees:members, configuration_states:{}});
+  await Promise.all(reads);
+  assert.equal(context.teamRoleChoices(panel.data.employees)[0].memberRef, 'reviewer');
+  assert.equal(context.teamRoleChoices([]).length, 0);
 });
 
 test('new-stage recovery opens settings and retains unfinished changes', async () => {
@@ -196,4 +192,30 @@ test('a repeated drawer render preserves the destination choice for the same pos
   context.S.sel={id:'position',positionKey:'other'};
   choices[0].fn();
   assert.equal(writes.length,1);
+});
+
+test('removing the last role preserves the roster and an unassigned member can take another role', () => {
+  const asset = {employees:[{ref:'member',source:'employee.json'}],pipeline:{
+    routing_policy:'flow-order',positions:[{key:'old',employee_ref:'member'}],edges:[]}};
+  const workspace = {}, panel = {data:{asset}};
+  const context = vm.createContext({current:()=>workspace,state:()=>panel,draft:()=>asset,crypto:require('node:crypto')});
+  vm.runInContext(panels.slice(panels.indexOf('function add(kind,'),panels.indexOf('const flowKey=')),context);
+  assert.equal(context.remove('positions',0),true);
+  assert.equal(asset.employees.length,1);
+  context.add('positions',{choice:{memberRef:'member',employeeName:'Reviewer',skill:{key:'review'}}});
+  assert.equal(asset.pipeline.positions[0].employee_ref,'member');
+  assert.equal(asset.employees.length,1);
+});
+
+test('a pinned team member appears inside its team when browsing and searching', () => {
+  const html = fs.readFileSync('web/index.html','utf8');
+  const member = {key:'reviewer',pipeline_groups:[{key:'app',name:'App',order:0}]};
+  const independent = {key:'translator'};
+  for(const search of ['', 'reviewer']){
+    const context = vm.createContext({botListSearchQuery:()=>search,
+      botListDeskRow:row=>'standalone:'+row.key,botListGroupMarkup:group=>group.key+'('+group.employees.map(e=>e.entry.key)+')'});
+    vm.runInContext(html.slice(html.indexOf('function botListEmployeeRows('),html.indexOf('function botListStartupError')),context);
+    assert.equal(context.botListEmployeeRows(search?[member]:[independent,member],new Set(['reviewer','translator'])),
+      (search?'':'standalone:translator')+'app(reviewer)');
+  }
 });

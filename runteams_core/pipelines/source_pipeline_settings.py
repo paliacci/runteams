@@ -184,7 +184,7 @@ def read(core, ref, *, include_configuration=False):
                     except (ValueError, OSError, PermissionError):
                         pass
         for row in employees:
-            if row['field_count'] and row['source'] not in embedded:
+            if row['positions'] and row['field_count'] and row['source'] not in embedded:
                 try:
                     with configuration(ref, row['source']) as store:
                         states[row['source']] = store.read()
@@ -206,7 +206,9 @@ def _settings_employees(ref, revision, files, asset, *, configuration_employees=
     positions = {}
     for position in asset['pipeline']['positions']:
         positions.setdefault(position.get('employee_ref'), []).append(position['name'])
-    members = [member for member in asset['employees'] if member['ref'] in positions]
+    members = asset['employees']
+    if rented_references.is_rented(ref):
+        members = [member for member in members if member['ref'] in positions]
     embedded = {member['ref'] for member in members if 'dependency' not in member and not rented_references.is_rented(ref)}
     source_assets = {}
     source_error = None
@@ -219,6 +221,7 @@ def _settings_employees(ref, revision, files, asset, *, configuration_employees=
 
     employees = []
     for member in members:
+        roles = positions.get(member['ref'], [])
         reference = None
         try:
             if member['ref'] in embedded:
@@ -238,16 +241,16 @@ def _settings_employees(ref, revision, files, asset, *, configuration_employees=
                    'field_count': len(fields(employee.get('configuration', EMPTY))),
                    'skills': [skill for bundle in member_asset.get('skill_bundles', [])
                               if (skill := skill_description(bundle)) is not None]}
-            if configuration_employees is not None and row['field_count'] and member['ref'] in embedded:
+            if configuration_employees is not None and row['field_count'] and member['ref'] in embedded and roles:
                 configuration_employees[member['source']] = (reference, employee)
         except (ValueError, OSError, PermissionError) as error:
-            row = {'reference': reference or member_reference(ref, member), 'name': positions[member['ref']][0],
+            row = {'reference': reference or member_reference(ref, member), 'name': roles[0] if roles else member['ref'],
                    'field_count': 0, 'error': str(error)}
-        employees.append({'source': selector(member), 'member_ref': member['ref'], 'positions': positions[member['ref']], **row})
+        employees.append({'source': selector(member), 'member_ref': member['ref'], 'positions': roles, **row})
     return employees
 
 
-def edit(core, data, *, before_commit=None):
+def edit(core, data, *, before_commit=None, board_edit=False):
     from runteams_core.assets.rented_references import is_rented
     if is_rented(data.get('reference')):raise PermissionError('租用资产只可配置使用，不能修改或恢复源码。')
     core._actor()
@@ -282,6 +285,8 @@ def edit(core, data, *, before_commit=None):
             files[reference] = restored_files[reference]
     if not isinstance(asset, dict) or asset.get('key') != previous.get('key'):
         raise ContractError('智能体团队身份不能在编辑中改变。')
+    if board_edit and 'asset' in data and asset.get('employees') != previous['employees']:
+        raise ContractError('请先在团队中添加成员，再为成员安排岗位。')
     graph = asset.get('pipeline')
     if not isinstance(graph, dict) or graph.get('routing_policy') != previous['pipeline'].get('routing_policy'):
         raise ContractError('智能体团队流转规则版本不能在常规编辑中改变。')

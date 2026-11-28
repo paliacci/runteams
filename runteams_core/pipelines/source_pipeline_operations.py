@@ -85,7 +85,7 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
             return settings.records(core, data['reference'], overview=True), 200
         if action in ('settings','history','records') and set(data)=={'reference'}:
             return getattr(settings, {'settings':'read','history':'history','records':'records'}[action])(core,data['reference']),200
-        if action=='edit':return settings.edit(core,data),200
+        if action=='edit':return settings.edit(core,data,board_edit=True),200
         if action=='edit-operation':return settings.edit_receipt(core,data),200
         if action in ('employee-configuration','configuration'):
             from runteams_core.configuration.employee_configuration import ConfigurationConflict, ConfigurationInvalid

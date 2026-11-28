@@ -270,13 +270,6 @@
   background:var(--employee-group-fill);
 }
 .product-shell .bot-list-group-toggle>.bot-list-copy { padding-inline-end:24px; }
-.product-shell .bot-list-group-title { position:relative; }
-.product-shell .bot-list-group-short,.product-shell .bot-list-copy>.bot-list-group-description { display:flex; }
-.product-shell .bot-list-group-name { overflow:hidden; text-overflow:ellipsis; }
-.product-shell .bot-list-group-more { flex:none; white-space:pre; }
-.product-shell .bot-list-group-pair { position:absolute; inset:0 auto auto 0; width:max-content; visibility:hidden; }
-.product-shell .bot-list-group-title.has-pair>.bot-list-group-pair { position:static; visibility:visible; }
-.product-shell .bot-list-group-title.has-pair>.bot-list-group-short { display:none; }
 .product-shell .bot-list-group-avatars { display:flex; align-items:center; width:max-content; }
 .product-shell .bot-list-group-avatar { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--employee-group-fill,var(--rail)); }
 .product-shell .bot-list-group-avatar+.bot-list-group-avatar { margin-inline-start:-15px; }

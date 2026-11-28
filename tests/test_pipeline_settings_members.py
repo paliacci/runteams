@@ -42,12 +42,13 @@ class SettingsMembersTests(unittest.TestCase):
 
     def test_shared_snapshot_is_compiled_once_and_dependencies_keep_their_revision(self):
         rows = self.read()
-        self.assertEqual([r['name'] for r in rows], ['one', 'two', 'Bound'])
-        self.assertEqual([r['revision'] for r in rows], ['head', 'head', 'pinned'])
+        self.assertEqual([r['name'] for r in rows], ['one', 'two', 'unused', 'Bound'])
+        self.assertEqual([r['revision'] for r in rows], ['head', 'head', 'head', 'pinned'])
+        self.assertEqual(rows[2]['positions'], [])
 
     def test_invalid_shared_snapshot_keeps_independent_member_settings_available(self):
         rows = self.read(invalid=True)
-        self.assertEqual([r.get('error') for r in rows], ['invalid source', 'invalid source', None])
+        self.assertEqual([r.get('error') for r in rows], ['invalid source', 'invalid source', 'invalid source', None])
 
     def test_rented_members_use_the_existing_individual_resolver(self):
         self.assertTrue(all(r['reference'] == 'bound' for r in self.read(rented=True)))
