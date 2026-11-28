@@ -359,8 +359,7 @@
 
 }
 
-#rgBody[data-workspace-theme="mist-lake"] .workspace-tab::before,
-#rgBody[data-workspace-theme] .workspace-tab.on::before,
+#rgBody[data-workspace-theme] .workspace-tab::before,
 #rgBody[data-workspace-theme] .workspace-tab.on::after,
 #rgBody[data-workspace-theme] .workspace-tab-bridge,
 #rgBody[data-workspace-theme] .workspace-new::before {
