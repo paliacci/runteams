@@ -306,10 +306,28 @@
   /* Anchor the opening to the scrollable content, even when the selected
      tab is several viewport widths away. The outline paints the shell padding. */
   #rgBody[data-workspace-theme="asset"] #rgWorkspaceTabs .workspace-tabs-scroll {
-    background: linear-gradient(to right,
-      var(--tab-bar-fill) var(--tab-start, 0px), transparent var(--tab-start, 0px) var(--tab-end, 0px),
-      var(--tab-bar-fill) var(--tab-end, 0px)) local;
+    background: var(--tab-bar-fill);
     outline: 100vmax solid var(--tab-bar-fill);
+  }
+
+  #rgBody[data-workspace-theme="asset"] #rgWorkspaceTabs .workspace-tabs-scroll:has(.workspace-tab.on) {
+    --tab-join-radius: 10px;
+    --tab-start: -10px;
+    --tab-end: -10px;
+    --tab-left-join: calc(var(--tab-start) - var(--tab-join-radius));
+    --tab-right-join: calc(var(--tab-end) + var(--tab-join-radius));
+    /* The lower band widens the opening by one radius on each side.
+       The two quarter circles keep the outside of each join opaque. */
+    background:
+      radial-gradient(circle at top left, var(--tab-bar-fill) calc(var(--tab-join-radius) - .5px), transparent var(--tab-join-radius))
+        left var(--tab-left-join) bottom 0 / var(--tab-join-radius) var(--tab-join-radius),
+      radial-gradient(circle at top right, var(--tab-bar-fill) calc(var(--tab-join-radius) - .5px), transparent var(--tab-join-radius))
+        left var(--tab-end) bottom 0 / var(--tab-join-radius) var(--tab-join-radius),
+      linear-gradient(to right, var(--tab-bar-fill) var(--tab-start), transparent var(--tab-start) var(--tab-end), var(--tab-bar-fill) var(--tab-end))
+        top left / 100% calc(100% - var(--tab-join-radius)),
+      linear-gradient(to right, var(--tab-bar-fill) var(--tab-left-join), transparent var(--tab-left-join) var(--tab-right-join), var(--tab-bar-fill) var(--tab-right-join));
+    background-attachment: local;
+    background-repeat: no-repeat;
   }
 
   #rgBody[data-workspace-theme="asset"] #rgWorkspaceTabs .workspace-tab.on {
