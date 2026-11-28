@@ -2578,8 +2578,10 @@ function conversationNewRoute(purpose=''){return purpose==='create-employee'?'/c
 function conversationNewWindowKey(purpose=''){return purpose==='create-employee'?'chat:new:create-employee':'chat:new';}
 function conversationEmployeeCreation(panel=S.conversationPanel){return !!panel&&!panel.context?.source_pipeline_workspace&&!panel.context?.creator_local_source_id&&((conversationContextType(panel)==='general'&&conversationContext(panel).purpose==='create-employee')||conversationIs(panel,'worker','create'));}
 function conversationHomeHeader(panel,controls=''){
+ const employeeCreation=conversationEmployeeCreation(panel);
+ if(!employeeCreation)return controls?RunTeamsShell.pageHeader('',controls,false):'';
  const identity='<span class="conversation-panel-heading"><h2 id="conversation_panel_title" class="conversation-home-header-title" data-app-i18n="shell.newChat">新对话</h2></span>';
- const importAction=conversationEmployeeCreation(panel)?`<button type="button" class="conversation-home-import" title="在输入框中填写导入请求，发送前可编辑" data-app-i18n-title="employeeCreate.importHint" onclick="conversationHomeInsertChoice('import')">${ICON('import')}<span data-app-i18n="employeeCreate.import">准备导入资源包</span></button>`:'';
+ const importAction=`<button type="button" class="conversation-home-import" title="在输入框中填写导入请求，发送前可编辑" data-app-i18n-title="employeeCreate.importHint" onclick="conversationHomeInsertChoice('import')">${ICON('import')}<span data-app-i18n="employeeCreate.import">准备导入资源包</span></button>`;
  return RunTeamsShell.pageHeader(identity,controls+importAction,false);
 }
 function conversationEmployeeImportPrompt(){return '帮我导入这个员工资源包。';}

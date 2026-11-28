@@ -108,10 +108,11 @@ function pipelineChatView(value=global.location.href){
 }
 function conversationPendingHeader({route,layout='',failed=false}={}){
  const id=localConversationId(route);
+ if(!id&&layout==='general')return '';
  const saved=id&&global.RunTeamsBoot?.savedWorkspaceWindows()?.find(row=>localConversationId(row.route)===id);
  const employee=layout==='employee'||!!saved?.employeeReference;
  if(employee&&!failed)return global.RunTeamsSkeletons.workspaceHeader();
- const newChat=!id&&(layout==='general'||layout==='create-employee');
+ const newChat=!id&&layout==='create-employee';
  const title=saved?.employeeName||saved?.title||(newChat?'新对话':layout==='pipeline'?'智能体团队对话':failed?'对话':'');
  if(!title)return global.RunTeamsSkeletons.workspaceHeader();
  const label=saved?.employeeName||saved?.title?'':newChat?'shell.newChat':layout==='pipeline'?'conversationDetail.pipelineTitle':'conversationDetail.title';
