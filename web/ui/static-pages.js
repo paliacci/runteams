@@ -108,14 +108,13 @@ function pipelineChatView(value=global.location.href){
 }
 function conversationPendingHeader({route,layout='',failed=false}={}){
  const id=localConversationId(route);
- if(!id&&layout==='general')return '';
+ if(!id&&(layout==='general'||layout==='create-employee'))return '';
  const saved=id&&global.RunTeamsBoot?.savedWorkspaceWindows()?.find(row=>localConversationId(row.route)===id);
  const employee=layout==='employee'||!!saved?.employeeReference;
  if(employee&&!failed)return global.RunTeamsSkeletons.workspaceHeader();
- const newChat=!id&&layout==='create-employee';
- const title=saved?.employeeName||saved?.title||(newChat?'新对话':layout==='pipeline'?'智能体团队对话':failed?'对话':'');
+ const title=saved?.employeeName||saved?.title||(layout==='pipeline'?'智能体团队对话':failed?'对话':'');
  if(!title)return global.RunTeamsSkeletons.workspaceHeader();
- const label=saved?.employeeName||saved?.title?'':newChat?'shell.newChat':layout==='pipeline'?'conversationDetail.pipelineTitle':'conversationDetail.title';
+ const label=saved?.employeeName||saved?.title?'':layout==='pipeline'?'conversationDetail.pipelineTitle':'conversationDetail.title';
  const heading=`<span class="conversation-panel-heading"><h2 id="conversation_panel_title" class="conversation-panel-name"${label?` data-app-i18n="${label}"`: ''}>${esc(title)}</h2></span>`;
  return global.RunTeamsShell.pageHeader(heading,'',employee);
 }

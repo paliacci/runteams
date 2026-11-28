@@ -51,7 +51,7 @@
 
 
 
-<script src="/ui/static-pages.js?v=employee-conversation-loading-20261105.employee-switch-first-paint-20261105.document-reader-copy-20261105.2.employee-conversation-summary.retired-pages-20261113.pipeline-conversation-loading.fixed-list-headers-20261116.docs-page-more.auto-doc-pages.overview-skeleton.chat-hydration.pipeline-chat-dock.owned-chats.canonical.short8.optional-route-host.steady-pending.new-chat-header"></script>
+<script src="/ui/static-pages.js?v=employee-conversation-loading-20261105.employee-switch-first-paint-20261105.document-reader-copy-20261105.2.employee-conversation-summary.retired-pages-20261113.pipeline-conversation-loading.fixed-list-headers-20261116.docs-page-more.auto-doc-pages.overview-skeleton.chat-hydration.pipeline-chat-dock.owned-chats.canonical.short8.optional-route-host.steady-pending.new-chat-header.creation"></script>
 <script src="/ui/requests.js?v=edition-request-policy-20261103-2.trash-read-20261113"></script>
 <script src="/ui/metrics.js?v=shell-1"></script>
 <script src="/ui/shell.js?v=workspace-chrome-20261104.shared-header-20261104-2.pipeline-asset-icon.shared-header-spacing.header-rename.retired-pages-20261113.stable-chat-lists"></script>
@@ -93,7 +93,7 @@
 <script src="/ui/reply-spec.js?v=json-render-20261113-1.utf8-capacity"></script>
 <script src="/ui/reply-content.js?v=json-render-20261113-1.utf8-capacity.first-paint.standard-read-failure"></script>
 <script src="/ui/reply-content-preview.js?v=20261029-3.locale-review"></script>
-<script src="/modules/conversation.js?v=pipeline-chat-copy-20261104.authoring-records-route.unified-employee-conversation.employee-apps-20261114.app-auth-card-20261114.app-operation-summary.sdk-workbench.asset-overview-20261120.section-ready.chat-hydration.skill-menu-20261120.employee-shortcuts-1120.example-icon-v1.default-spark.canonical.example-attachments.sent-attachments-above.reveal-sent-files.employee-runtime.locale-review.review-copy.localized-work-examples.clipboard-folder-tray.drawer-example-icons.standard-read-failure.new-chat-header"></script>
+<script src="/modules/conversation.js?v=pipeline-chat-copy-20261104.authoring-records-route.unified-employee-conversation.employee-apps-20261114.app-auth-card-20261114.app-operation-summary.sdk-workbench.asset-overview-20261120.section-ready.chat-hydration.skill-menu-20261120.employee-shortcuts-1120.example-icon-v1.default-spark.canonical.example-attachments.sent-attachments-above.reveal-sent-files.employee-runtime.locale-review.review-copy.localized-work-examples.clipboard-folder-tray.drawer-example-icons.standard-read-failure.new-chat-header.creation"></script>
 <script src="/ui/model-channels.js?v=runtime-copy-20261104.quota-coalescing.skill-menu-20261120"></script>
 <script src="/modules/skills.js?v=employee-resource-controls-20261104.retired-pages-20261113"></script>
 <script src="/modules/account.js?v=default-model-copy-20261104.wallet-copy-20261104.language-device-copy-20261105.mcp-tests.composio-sessions.model-catalog-notice.quota-coalescing.workspace-read.locale-review.standard-read-failure"></script>
@@ -7358,7 +7358,10 @@ function railConversation(options={}){
     }
   }
   const showStart=!debugPreview&&isEmpty&&!panel.busy&&!pending;
-  if(showStart&&!options.pipelineDock)return `<section class="rail-assistant is-home-start" aria-labelledby="conversation_panel_title">${header}<div class="rail-assistant-scroll conversation-start-scroll" id="conversation_scroll" data-conversation-chat="${esc(String(panel.id??panel.newDraftKey??''))}">${conversationPanelEmpty(panel,composer)}</div></section>`;
+  if(showStart&&!options.pipelineDock){
+    const label=conversationHomeAvailable(panel)&&conversationSessionTitle(panel)==='新对话'?'':' aria-labelledby="conversation_panel_title"';
+    return `<section class="rail-assistant is-home-start"${label}>${header}<div class="rail-assistant-scroll conversation-start-scroll" id="conversation_scroll" data-conversation-chat="${esc(String(panel.id??panel.newDraftKey??''))}">${conversationPanelEmpty(panel,composer)}</div></section>`;
+  }
   const emptyState=isEmpty&&!options.pipelineDock?conversationPanelEmpty(panel):"";
   const scrollArea=`<div class="conversation-scroll-shell"${options.pipelineDock?.messagesCollapsed?' inert':''}><div class="rail-assistant-scroll" id="conversation_scroll" data-conversation-chat="${esc(String(panel.id??panel.newDraftKey??''))}" role="log" aria-label="对话消息" data-app-i18n-aria-label="conversation.messageLog" aria-live="polite" aria-relevant="additions" aria-busy="${panel.busy?"true":"false"}" onscroll="syncConversationScrollState(this)"><div class="conversation-messages ${isEmpty?"is-empty":""} ${debugPreview?"is-debug-interactive is-debug-gallery":""}">${msgs}${emptyState}${thinking}</div></div><button type="button" class="conversation-jump-latest" hidden title="回到最新消息" aria-label="回到最新消息" data-app-i18n-title="conversation.jumpLatest" data-app-i18n-aria-label="conversation.jumpLatest" aria-controls="conversation_scroll" onclick="scrollConversationPanel({smooth:true})">${ICON("download")}<span data-app-i18n="conversation.latest">回到最新</span></button></div>`;
   if(options.pipelineDock)return `<section class="rail-assistant conversation-main" aria-label="智能体团队对话" data-app-i18n-aria-label="pipelineBoard.chat">${isEmpty?'':scrollArea}<div class="rail-assistant-input">${pending}${composer}</div></section>`;
