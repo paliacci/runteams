@@ -337,17 +337,6 @@
     border-radius: 0;
   }
 
-  #rgBody[data-workspace-palette] > #rgWorkspaceTabs .workspace-tab:not(.on) {
-    background: var(--surface-hover);
-    color: var(--text-secondary);
-    border-radius: 8px;
-  }
-
-  #rgBody[data-workspace-palette] > #rgWorkspaceTabs .workspace-tab:not(.on):is(:hover, :focus-within) {
-    background: var(--surface-selected);
-    color: var(--text-primary);
-  }
-
   #rgBody[data-workspace-palette] > #rgWorkspaceTabs .workspace-tab.on[data-workspace-contrast] {
     color: var(--workspace-local-ink);
   }
@@ -355,14 +344,13 @@
   #rgBody[data-workspace-palette] #rgWorkspaceTabs .workspace-tab.on[data-workspace-contrast] .workspace-tab-close {
     color: inherit;
   }
-
-
 }
 
-#rgBody[data-workspace-theme] .workspace-tab::before,
+#rgBody[data-workspace-theme="mist-lake"] .workspace-tab::before,
+#rgBody[data-workspace-theme] .workspace-tab.on::before,
 #rgBody[data-workspace-theme] .workspace-tab.on::after,
 #rgBody[data-workspace-theme] .workspace-tab-bridge,
-#rgBody[data-workspace-theme] .workspace-new::before {
+#rgBody[data-workspace-theme="mist-lake"] .workspace-new::before {
   display: none;
 }
 
