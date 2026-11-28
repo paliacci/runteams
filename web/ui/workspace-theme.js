@@ -160,6 +160,7 @@
     const context = sample.getContext('2d', {willReadFrequently: true});
     if (!context) return;
     const seed = activeColor.split(',').map(Number);
+    const changedRegions = [];
     contrastRegions.forEach((region, index) => {
       const box = boxes[index];
       if (box.width <= 0 || box.height <= 0) { clearRegion(region); return; }
@@ -167,6 +168,9 @@
       const pixels = contrastPixels(context, contrastPhoto, shell, box, dark);
       const {ink, base, wash, opacity} = regionTone(pixels, seed);
       const washColor = rgb(wash, opacity);
+      if (region.style.getPropertyValue('--workspace-local-wash') !== washColor) {
+        changedRegions.push(readingSurfaces[index] || region);
+      }
       region.style.setProperty('--workspace-local-ink', rgb(ink));
       region.style.setProperty('--workspace-local-base', rgb(base));
       region.style.setProperty('--workspace-local-wash', washColor);
@@ -179,6 +183,7 @@
       }
       region.dataset.workspaceContrast = ink === white ? 'light-text' : 'dark-text';
     });
+    changedRegions.forEach(finishThemeColors);
   }
 
   function syncContrastRegions(shell) {
@@ -203,9 +208,9 @@
 
   global.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintRegionalContrast);
 
-  function finishThemeColors(shell) {
-    // Commit the new window's colors in one paint. Keep layout and interaction motion running.
-    for (const animation of shell.getAnimations({subtree: true})) {
+  function finishThemeColors(root) {
+    // Commit palette changes in one paint while preserving layout and interaction motion.
+    for (const animation of root.getAnimations({subtree: true})) {
       const property = animation.transitionProperty;
       if (property?.endsWith('color') || property === 'box-shadow' || property === 'fill' || property === 'stroke') {
         animation.finish();
