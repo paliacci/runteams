@@ -51,3 +51,37 @@ test('new-stage recovery opens settings and retains unfinished changes', async (
     assert.equal(JSON.stringify(panel), before, field + ' must survive recovery');
   }
 });
+
+test('confirmed stage edits keep the overview available during the settings refresh', async () => {
+  const pipeline = {name: 'Team', positions: [{key: 'review'}]};
+  for (const viaReceipt of [false, true]) {
+    const asset = {pipeline}, result = {revision: 'updated', pipeline};
+    const panel = {
+      data: {version: '1.0.0', employees: [], asset: {pipeline: {positions: []}}},
+      draft: asset, pending: {asset, operation_id: 'adding-review'},
+    };
+    const workspace = {data: {}};
+    let refreshes = 0;
+    const context = vm.createContext({
+      current: () => workspace, owned: () => true, state: () => panel,
+      host: () => ({request: async () => viaReceipt ? {state: 'confirmed', result} : result}),
+      RunTeamsWorkState: {}, render() {}, persist() {}, clearTimeout,
+      document: {}, focusAfterSettingsAction() {},
+      refreshCommitted: async () => {
+        refreshes++;
+        assert.equal(panel.data.version, '1.0.0');
+        assert.equal(panel.data.asset.pipeline, pipeline);
+        assert.equal(panel.data.source_revision, 'updated');
+        assert.equal(panel.commitRefresh, 'save');
+        assert.equal(panel.pending, null);
+      },
+    });
+    vm.runInContext(panels.slice(panels.indexOf('function confirmEdit('), panels.indexOf('async function refreshCommitted')) +
+      panels.slice(panels.indexOf('async function save(retry='), panels.indexOf('async function rename(')) +
+      panels.slice(panels.indexOf('async function receipt()'), panels.indexOf('function cancel()')), context);
+    if (viaReceipt) await context.receipt();
+    else await context.save(true);
+    assert.equal(refreshes, 1);
+    assert.equal(panel.error, '');
+  }
+});

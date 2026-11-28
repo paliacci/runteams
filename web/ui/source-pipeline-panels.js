@@ -37,6 +37,14 @@ async function read(s=current()){
  return result;
 }
 function draft(){const s=current(),p=s&&state(s);if(!p?.data||p.pending||p.saving||p.commitRefresh||s.data.ui.mode!=='creator')return null;p.draft||=structuredClone(p.data.asset);return p.draft;}
+function confirmEdit(p,result){
+ // Keep the visible settings until the complete snapshot (including employee configuration) arrives.
+ if(p.data&&p.pending?.asset&&result.pipeline){
+  p.data={...p.data,source_revision:result.revision,asset:{...p.pending.asset,pipeline:result.pipeline}};
+ }
+ p.commitRefresh=p.pending?.restore_revision?'restore':'save';
+ p.pending=null;p.draft=null;p.unknown=false;p.retry=false;
+}
 async function refreshCommitted(s){
  const p=state(s);
  void refreshCoreTeam({localFirst:true,readPriority:'background'}).catch(()=>{});
@@ -136,7 +144,7 @@ async function save(retry=false,s=current()){
    s.data={...s.data,source_revision:result.revision,pipeline:result.pipeline,name:result.pipeline.name};
    render();
   }
-  p.pending=null;p.draft=null;p.unknown=false;p.retry=false;p.data=null;p.commitRefresh=restoring?'restore':'save';
+  confirmEdit(p,result);
   persist(s);await refreshCommitted(s);}
  catch(error){
   if(owned(s)){
@@ -176,7 +184,7 @@ async function receipt(){const s=current(),p=s&&state(s);if(!p?.pending||p.savin
  const restoring=!!p.pending.restore_revision;p.saving=restoring?'checkRestore':'check';p.error='';render();
  try{const r=await host().request('edit-operation',{reference:s.reference,operation_id:p.pending.operation_id});if(!owned(s))return;
   if(r?.state==='confirmed'&&typeof r.result?.revision==='string'&&r.result.revision){
-   p.pending=null;p.draft=null;p.unknown=false;p.data=null;p.commitRefresh=restoring?'restore':'save';persist(s);await refreshCommitted(s);
+   confirmEdit(p,r.result);persist(s);await refreshCommitted(s);
   }else if(r?.state==='unknown'){p.retry=true;p.error=restoring?'pipelineSettings.restoreReceiptMissing':'pipelineEditor.receiptMissing';}
   else p.error=restoring?'pipelineSettings.restoreReceiptFailed':'pipelineEditor.receiptFailed';}
  catch{if(owned(s))p.error=p.pending?(restoring?'pipelineSettings.restoreReceiptFailed':'pipelineEditor.receiptFailed'):(restoring?'pipelineSettings.restoredRefreshFailed':'pipelineEditor.savedRefreshFailed');}finally{p.saving=false;if(p.pending&&!owned(s))p.unknown=true;if(owned(s)){render();focusAfterSettingsAction(s,focused);}}
