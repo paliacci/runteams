@@ -86,6 +86,36 @@ test('confirmed stage edits keep the overview available during the settings refr
   }
 });
 
+test('adding a stage closes the picker on the board commit before the follow-up read finishes', async () => {
+  const pipeline = {name: 'Team', positions: [{key: 'review'}]};
+  const workspace = {data: {pipeline: {positions: []}}};
+  const panel = {data: {}, draft: {pipeline}};
+  let visible = true, finishEdit, finishRefresh;
+  const context = vm.createContext({
+    s: workspace, p: panel, current: () => workspace, state: () => panel, owned: () => true,
+    active: () => visible, close() { visible = false; }, render() {}, persist() {},
+    host: () => ({request: () => new Promise(resolve => { finishEdit = resolve; })}),
+    refreshCommitted: () => new Promise(resolve => { finishRefresh = resolve; }),
+    RunTeamsWorkState: {}, S: {sel: null}, _detailOpenSequence: 1,
+    document: {createElement: () => ({setAttribute() {}}), activeElement: {}, body: {}},
+    anchor: {}, actionButton: null, menu: {setAttribute() {}, querySelectorAll: () => []},
+    clearTimeout, structuredClone, crypto,
+  });
+  vm.runInContext(
+    panels.slice(panels.indexOf('function confirmEdit('), panels.indexOf('async function refreshCommitted')) +
+    panels.slice(panels.indexOf('async function save(retry='), panels.indexOf('async function rename(')) +
+    addStage.slice(addStage.indexOf('async function saveStage()'), addStage.indexOf(' menu.onclick=')), context);
+  const saving = context.saveStage();
+  assert.equal(visible, true);
+  assert.equal(workspace.data.pipeline.positions.length, 0);
+  finishEdit({revision: 'confirmed', pipeline});
+  await new Promise(setImmediate);
+  assert.equal(workspace.data.pipeline, pipeline);
+  assert.equal(visible, false);
+  finishRefresh();
+  await saving;
+});
+
 for (const kind of ['positions', 'states']) {
   test(`only a confirmed empty stage skips the removal dialog for ${kind}`, async () => {
     const code = panels.slice(panels.indexOf('async function removePosition('), panels.indexOf('function routeRows(')) +

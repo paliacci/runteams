@@ -1709,7 +1709,6 @@ globalThis.RUNTEAMS_LOCALES = {
   "pipelineBoard.onRoleDone": "{from}完成后交接",
   "pipelineBoard.onRoleResult": "{from} · {condition}",
   "pipelineBoard.endAtNewRole": "{handoff}，任务在新岗位结束",
-  "pipelineBoard.firstRole": "选中的岗位将作为任务起点",
   "pipelineBoard.onlyPlacement": "新岗位将{placement}（{condition}）",
   "pipelineBoard.placeStage": "把「{name}」加在哪里？",
   "pipelineBoard.noPlacement": "没有可用位置。请先在已有岗位的详情中调整任务去向。",

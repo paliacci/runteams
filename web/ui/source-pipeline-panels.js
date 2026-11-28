@@ -506,11 +506,8 @@ async function addStageMenu(trigger){
   }).join('');
   const noMatches=rows?`<div data-stage-no-results hidden>${RunTeamsEmptyStates.markup('employeeChoices',{title:'没有匹配的员工',titleKey:'pipelineBoard.noStageMatches'})}</div>`:'';
   const list=loading?RunTeamsSkeletons.region('pipeline-stage-employees',3,'pipelineEditor.choicesLoading'):rows+noMatches+employeeChoicesStatus(p);
-  let hint='';
-  if(!loading&&choices.length){
-   if(!asset.pipeline.positions.length)hint=stageCopy('pipelineBoard.firstRole','选中的岗位将作为任务起点');
-   else if(connections.length===1)hint=RunTeamsLocale.t('pipelineBoard.onlyPlacement',{placement:connections[0].placement,condition:connections[0].condition});
-  }
+  const hint=!loading&&choices.length&&asset.pipeline.positions.length&&connections.length===1?
+   RunTeamsLocale.t('pipelineBoard.onlyPlacement',{placement:connections[0].placement,condition:connections[0].condition}):'';
   return `<div class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" data-stage-search ${loading?'disabled':''} placeholder="搜索员工" aria-label="搜索员工" autocomplete="off" data-app-i18n-placeholder="pipelineBoard.searchStages" data-app-i18n-aria-label="pipelineBoard.searchStages"></label>${createButton('button','data-stage-create-employee')}</div>${hint?`<p class="stage-placement-hint">${esc(hint)}</p>`: ''}<div class="draft-picker-list">${list}</div>`;
  }
  function nodesMarkup(){
@@ -581,7 +578,14 @@ async function addStageMenu(trigger){
   const spinner=document.createElement('span');
   spinner.className='pipeline-run-spinner stage-save-spinner';spinner.setAttribute('aria-hidden','true');
   actionButton?.classList.add('stage-save-active');actionButton?.append(spinner);
-  await save(false,s);
+  await save(false,s,()=>{
+   if(!active())return;
+   close();
+   if(S.sel!==selection||_detailOpenSequence!==sequence)return;
+   if(document.activeElement===document.body||document.activeElement===anchor){
+    (document.querySelector(`.column-worker-title[data-position="${CSS.escape(submittedKey)}"]`)||stageTrigger())?.focus();
+   }
+  });
   if(!active())return;
   if(p.draft||p.pending||p.commitRefresh){
    menu.removeAttribute('aria-busy');
@@ -592,11 +596,6 @@ async function addStageMenu(trigger){
    menu.insertAdjacentHTML('beforeend',`<div class="stage-save-feedback"><p role="alert">${esc(reason)}</p>${retry}<button class="btn sm" type="button" data-stage-settings data-app-i18n="pipelineSettings.title">智能体团队设置</button></div>`);
    RunTeamsLocale.apply(menu.lastElementChild);
    menu.querySelector('[data-stage-save-retry],[data-stage-settings]')?.focus({preventScroll:true});return;
-  }
-  close();
-  if(S.sel!==selection||_detailOpenSequence!==sequence)return;
-  if(document.activeElement===document.body||document.activeElement===anchor){
-   (document.querySelector(`.column-worker-title[data-position="${CSS.escape(submittedKey)}"]`)||stageTrigger())?.focus();
   }
  }
  menu.onclick=event=>{
