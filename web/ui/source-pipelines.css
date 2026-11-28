@@ -146,6 +146,9 @@
 .source-pipeline-add-picker .draft-picker-row.added{opacity:1}
 .source-pipeline-add-picker .draft-state-dot.approval{background:var(--status-attention)}
 .source-pipeline-add-picker .draft-picker-row[hidden],.source-pipeline-add-picker [data-stage-no-results][hidden]{display:none}
+.source-pipeline-add-picker .rt-empty-state--employeeChoices{gap:4px;padding:12px}
+.source-pipeline-add-picker .rt-empty-state-art{width:128px}
+.source-pipeline-add-picker .rt-empty-state-copy>b{font-size:calc(13px * var(--interface-font-scale,1));line-height:calc(20px * var(--interface-font-scale,1));color:var(--text-secondary)}
 .source-pipeline-add-picker .draft-picker-search-row > :is(.draft-picker-search,.draft-picker-create-worker){height:32px}
 .source-pipeline-add-picker,.source-pipeline-add-picker .draft-picker-list{scrollbar-width:none}
 :is(.source-pipeline-add-picker,.source-pipeline-add-picker .draft-picker-list)::-webkit-scrollbar{display:none}

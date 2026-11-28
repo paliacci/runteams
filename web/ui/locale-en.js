@@ -1668,6 +1668,7 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "pipelineBoard.add": "Add",
   "pipelineBoard.stageAdded": "Already Added",
   "pipelineBoard.searchStages": "Search Employees",
+  "pipelineBoard.noStageEmployees": "No employees available to add",
   "pipelineBoard.noStageMatches": "No matching employees",
   "pipelineBoard.stageConnection": "Connect to Routing",
   "pipelineBoard.chooseStageConnection": "Choose Where to Insert",

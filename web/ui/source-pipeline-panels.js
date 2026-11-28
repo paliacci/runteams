@@ -370,7 +370,7 @@ function employeeChoicesStatus(p){
  const retryOptions={variant:'local',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineEditor.choicesLoading',retry};
  if(p.choicesLoading)return '<p class="help" role="status" data-app-i18n="pipelineEditor.choicesLoading">正在载入员工和技能…</p>';
  if(p.choicesFailed)return RunTeamsLoadFailure.markup({...retryOptions,title:'无法载入员工和技能',titleKey:'pipelineEditor.choicesFailed'});
- if(Array.isArray(p.choices)&&!p.choices.length)return '<p class="help" data-app-i18n="pipelineEditor.choicesEmpty">没有可选的员工和技能。</p>';
+ if(Array.isArray(p.choices)&&!p.choices.length)return RunTeamsEmptyStates.markup('employeeChoices',{titleKey:'pipelineBoard.noStageEmployees'});
  if(!p.choiceErrors?.length)return '';
  return `<div><p role="status" data-app-i18n="pipelineCreate.partialChoices">部分员工或技能暂时无法载入。</p>${RunTeamsLoadFailure.button(retryOptions)}
   <div class="help">${p.choiceErrors.map(e=>`<p>${esc(e.employee)}：${esc(e.error)}</p>`).join('')}</div></div>`;
@@ -474,7 +474,6 @@ async function addStageMenu(trigger){
  const title='<header><b data-app-i18n="pipelineBoard.addStage">添加环节</b><button type="button" data-stage-close aria-label="关闭弹窗" data-app-i18n-aria-label="employeeSettings.closeDialog">'+ICON('x')+'</button></header>';
  const createButton=(type,attrs='')=>`<button class="draft-picker-create-worker" type="${type}" ${attrs}>${ICON('plus')}<span data-app-i18n="pipelineBoard.stageCreate">创建</span></button>`;
  const marker=added=>added?'<em data-app-i18n="pipelineBoard.stageAdded">已添加</em>':ICON('chev');
- const empty='<div class="draft-picker-empty" data-stage-no-results hidden data-app-i18n="pipelineBoard.noStageMatches">没有匹配的员工</div>';
  function rolesMarkup(){
   const loading=!ready||p.choicesLoading;
   const directory=RunTeamsEmployeeDirectory,choices=Array.isArray(p.choices)?p.choices:[],asset=p.data?.asset;
@@ -489,7 +488,8 @@ async function addStageMenu(trigger){
    const filter=[choice.employee_name,choice.skill_name,choice.project_name].join(' ').toLocaleLowerCase();
    return `<button class="draft-picker-row${added?' added':''}" type="button" data-stage-choice="${index}" data-stage-filter="${esc(filter)}">${workerAvatarMarkup(record)}<span class="draft-picker-copy"><b>${esc(choice.employee_name)}</b><small>${esc(choice.skill_name)}</small></span>${marker(added)}</button>`;
   }).join('');
-  const list=loading?RunTeamsSkeletons.region('pipeline-stage-employees',3,'pipelineEditor.choicesLoading'):rows+empty+employeeChoicesStatus(p);
+  const noMatches=rows?`<div data-stage-no-results hidden>${RunTeamsEmptyStates.markup('employeeChoices',{title:'没有匹配的员工',titleKey:'pipelineBoard.noStageMatches'})}</div>`:'';
+  const list=loading?RunTeamsSkeletons.region('pipeline-stage-employees',3,'pipelineEditor.choicesLoading'):rows+noMatches+employeeChoicesStatus(p);
   return `<div class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" data-stage-search ${loading?'disabled':''} placeholder="搜索员工" aria-label="搜索员工" autocomplete="off" data-app-i18n-placeholder="pipelineBoard.searchStages" data-app-i18n-aria-label="pipelineBoard.searchStages"></label>${createButton('button','data-stage-create-employee')}</div><div class="draft-picker-list">${list}</div>`;
  }
  function nodesMarkup(){
@@ -575,7 +575,8 @@ async function addStageMenu(trigger){
   const term=event.target.value.trim().toLocaleLowerCase();
   const rows=[...menu.querySelectorAll('[data-stage-filter]')];
   for(const row of rows)row.hidden=!row.dataset.stageFilter.includes(term);
-  menu.querySelector('[data-stage-no-results]').hidden=rows.some(row=>!row.hidden);
+  const noMatches=menu.querySelector('[data-stage-no-results]');
+  if(noMatches)noMatches.hidden=rows.some(row=>!row.hidden);
   updateListFade();
  };
  menu.onsubmit=event=>{

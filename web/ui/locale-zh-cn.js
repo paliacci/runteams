@@ -1698,6 +1698,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "pipelineBoard.add": "添加",
   "pipelineBoard.stageAdded": "已添加",
   "pipelineBoard.searchStages": "搜索员工",
+  "pipelineBoard.noStageEmployees": "暂无可添加的员工",
   "pipelineBoard.noStageMatches": "没有匹配的员工",
   "pipelineBoard.stageConnection": "接入流转",
   "pipelineBoard.chooseStageConnection": "选择接入位置",
