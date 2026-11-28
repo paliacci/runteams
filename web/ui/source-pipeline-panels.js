@@ -880,7 +880,7 @@ async function removePosition(s,key){
  if(!owned(s)||S.sel?.positionKey!==key)return;
  const p=state(s),pipeline=(p.draft||p.data?.asset)?.pipeline;
  if(!pipeline||p.pending||p.saving||p.conflict)return;
- const kind=pipeline.positions.some(row=>row.key===key)?'positions':'states',index=pipeline[kind].findIndex(row=>row.key===key);
+ const kind=pipeline.positions.some(row=>row.key===key)?'positions':'states',index=pipeline[kind]?.findIndex(row=>row.key===key)??-1;
  if(index<0)return;
  const blocked=removalBlock(pipeline,kind,index);
  if(blocked)return toast(RunTeamsLocale.t(blocked.key,blocked.vars),'info',blocked.key,blocked.vars);
@@ -893,17 +893,15 @@ async function removePosition(s,key){
   if(owned(s)&&S.sel===selection&&!p.draft&&!p.pending&&!p.commitRefresh)void settings();
  };
  let taskCount;
- if(kind==='positions'){
-  // A task may have arrived since this board last polled.
-  try{
-   const latest=await host().request('workspace',{reference:s.reference,background_revision:s.data.source_revision});
-   if(Array.isArray(latest.workflows))taskCount=latest.workflows.filter(work=>work.cursor_key===key).length;
-  }catch{/* Keep confirmation available when the task count is unknown. */}
-  if(!stillSelected())return;
-  if(taskCount===0)return apply();
- }
- const messageKey=taskCount?'pipelineEditor.removeOccupiedRole':'pipelineEditor.removeStepMessage';
- const messageVars={count:taskCount};
+ // A task may have arrived since this board last polled.
+ try{
+  const latest=await host().request('workspace',{reference:s.reference,background_revision:s.data.source_revision});
+  if(Array.isArray(latest.workflows))taskCount=latest.workflows.filter(work=>work.cursor_key===key).length;
+ }catch{/* Keep confirmation available when the task count is unknown. */}
+ if(!stillSelected())return;
+ if(taskCount===0)return apply();
+ const messageKey=taskCount?'pipelineEditor.removeOccupiedStep':'pipelineEditor.removeStepMessage';
+ const messageVars={name:pipeline[kind][index].name,count:taskCount};
  confirmModal('从智能体团队移除环节？',RunTeamsLocale.t(messageKey,messageVars),apply,true,{
   titleKey:'pipelineEditor.removeStepTitle',messageKey,messageVars,action:'移除环节',actionKey:'pipelineEditor.removeStep',
   cancelKey:'employeeSettings.cancel',closeKey:'employeeSettings.closeDialog'});
