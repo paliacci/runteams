@@ -160,7 +160,6 @@
 .source-pipeline-add-picker .draft-picker-list[data-fade-top]{--picker-fade-top:10px}
 .source-pipeline-add-picker .draft-picker-list[data-fade-bottom]{--picker-fade-bottom:10px}
 .source-pipeline-add-picker .draft-picker-panel>p{margin:8px 4px;font-size:12px;color:var(--text-secondary)}
-.stage-placement-hint{margin:6px 4px;color:var(--text-secondary);font-size:12px}
 .source-pipeline-stage-route{display:grid;gap:12px;padding:4px}
 .source-pipeline-stage-route fieldset{min-width:0;margin:0;border:0;padding:0}
 .source-pipeline-stage-route legend{max-width:100%;margin-bottom:8px;padding:0;font-weight:600;overflow-wrap:anywhere}

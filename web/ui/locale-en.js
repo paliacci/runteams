@@ -1679,7 +1679,6 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "pipelineBoard.onRoleDone": "When {from} finishes",
   "pipelineBoard.onRoleResult": "{from} · {condition}",
   "pipelineBoard.endAtNewRole": "{handoff}; the task ends at the new role",
-  "pipelineBoard.onlyPlacement": "New role: {placement} ({condition})",
   "pipelineBoard.placeStage": "Where should {name} go?",
   "pipelineBoard.noPlacement": "No positions are available. Adjust an existing role’s routing first.",
   "pipelineBoard.stageCreate": "Create",

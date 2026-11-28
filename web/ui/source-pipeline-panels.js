@@ -506,9 +506,7 @@ async function addStageMenu(trigger){
   }).join('');
   const noMatches=rows?`<div data-stage-no-results hidden>${RunTeamsEmptyStates.markup('employeeChoices',{title:'没有匹配的员工',titleKey:'pipelineBoard.noStageMatches'})}</div>`:'';
   const list=loading?RunTeamsSkeletons.region('pipeline-stage-employees',3,'pipelineEditor.choicesLoading'):rows+noMatches+employeeChoicesStatus(p);
-  const hint=!loading&&choices.length&&asset.pipeline.positions.length&&connections.length===1?
-   RunTeamsLocale.t('pipelineBoard.onlyPlacement',{placement:connections[0].placement,condition:connections[0].condition}):'';
-  return `<div class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" data-stage-search ${loading?'disabled':''} placeholder="搜索员工" aria-label="搜索员工" autocomplete="off" data-app-i18n-placeholder="pipelineBoard.searchStages" data-app-i18n-aria-label="pipelineBoard.searchStages"></label>${createButton('button','data-stage-create-employee')}</div>${hint?`<p class="stage-placement-hint">${esc(hint)}</p>`: ''}<div class="draft-picker-list">${list}</div>`;
+  return `<div class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" data-stage-search ${loading?'disabled':''} placeholder="搜索员工" aria-label="搜索员工" autocomplete="off" data-app-i18n-placeholder="pipelineBoard.searchStages" data-app-i18n-aria-label="pipelineBoard.searchStages"></label>${createButton('button','data-stage-create-employee')}</div><div class="draft-picker-list">${list}</div>`;
  }
  function nodesMarkup(){
   const existing=new Set((p.data.asset.pipeline.states||[]).map(state=>state.kind));
