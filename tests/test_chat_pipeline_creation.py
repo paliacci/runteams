@@ -4,10 +4,12 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import uuid
 
 from runteams_core.agents.tools import agent_tool_registry
 from runteams_core.application.local_application import LocalApplication
-from runteams_core.pipelines import source_pipeline_workspace
+from runteams_core.pipelines import source_pipeline_workspace, source_pipeline_settings
+from runteams_core.foundation.contracts import ContractError, normalize_pipeline_definition
 from runteams_core.storage import device_data, product_store
 
 
@@ -41,6 +43,24 @@ def check_creation(directory):
             workspace = source_pipeline_workspace.workspace(core, reference)
             self.assertEqual(workspace['name'], '项目组')
             self.assertEqual(workspace['pipeline']['positions'], [])
+            settings = source_pipeline_settings.read(core, reference)
+            asset = settings['asset']
+            graph = asset['pipeline']
+            graph['states'] = [{'key': 'queued', 'name': '待定', 'kind': 'pool'}]
+            def edit(revision):
+                return source_pipeline_settings.edit(core, {'reference': reference,
+                    'base_revision': revision, 'operation_id': str(uuid.uuid4()), 'asset': asset})
+            updated = edit(settings['source_revision'])
+            self.assertEqual(source_pipeline_workspace.workspace(core, reference)['pipeline']['states'], graph['states'])
+            with self.assertRaises(ContractError):
+                normalize_pipeline_definition(graph)
+            graph['states'].append(dict(graph['states'][0]))
+            with self.assertRaises(ContractError):
+                edit(updated['revision'])
+            graph['states'].pop()
+            graph['positions'] = [{'key': 'review', 'kind': 'approval', 'name': '人工审批', 'prompt': '核对结果'}]
+            graph['edges'] = [{'from': 'review', 'to': 'queued', 'when': 'approved'}]
+            self.assertEqual(edit(updated['revision'])['pipeline']['positions'], graph['positions'])
             session = product_store.get_chat(chat_id)
             self.assertEqual(session['context']['source_pipeline_workspace'], reference)
     finally:

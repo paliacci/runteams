@@ -267,7 +267,7 @@ def json_schema_violations(value, schema, path="$", limit=50):
              + '：' + error.message) for error in errors[:limit]]
 
 
-def normalize_pipeline_definition(value):
+def normalize_pipeline_definition(value, *, allow_empty_positions=False):
     value = _object(value, "智能体团队定义")
     if "standards" in value:
         raise ContractError("团队规范请使用单个 team_standard 文本字段")
@@ -312,7 +312,7 @@ def normalize_pipeline_definition(value):
         if color:
             position["color"] = color
         positions.append(position)
-    if not positions:
+    if not positions and not allow_empty_positions:
         raise ContractError("智能体团队至少需要一个岗位")
     states, state_keys = [], set()
     for raw in value.get("states") or []:
@@ -387,11 +387,11 @@ def normalize_pipeline_definition(value):
         edges.append(edge)
     targets = {edge["to"] for edge in edges if edge["to"] in position_keys}
     starts = [item["key"] for item in positions if item["key"] not in targets]
-    if not starts:
+    if positions and not starts:
         starts = [positions[0]["key"]]
-    if len(starts) != 1:
+    if len(starts) > 1:
         raise ContractError("智能体团队必须有且只有一个起点")
-    reachable, pending = set(), [starts[0]]
+    reachable, pending = set(), starts.copy()
     while pending:
         current = pending.pop()
         if current in reachable:

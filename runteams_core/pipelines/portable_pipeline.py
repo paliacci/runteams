@@ -61,7 +61,7 @@ def _unique(rows, key, label):
     if len(values) != len(set(values)): raise ContractError(label+'重复')
 
 
-def _local_definition(pipeline, employee_ids, skill_maps):
+def _local_definition(pipeline, employee_ids, skill_maps, *, allow_empty_positions=False):
     result = copy.deepcopy(pipeline)
     result.pop('name')
     for position in result['positions']:
@@ -71,11 +71,11 @@ def _local_definition(pipeline, employee_ids, skill_maps):
         position['skill_key'] = skill_maps[ref][position['skill_key']]
     # Validate against the same authority as authored pipelines. Return the exact
     # mapped structure so declared fields are not silently discarded/coerced.
-    normalize_pipeline_definition(result)
+    normalize_pipeline_definition(result, allow_empty_positions=allow_empty_positions)
     return result
 
 
-def validate_pipeline_bindings(pipeline, skills):
+def validate_pipeline_bindings(pipeline, skills, *, allow_empty_positions=False):
     """Check canonical routing against fixed employee skill keys, without IDs.
 
     Callers validate their source/asset shape first. The positive handles used
@@ -99,7 +99,7 @@ def validate_pipeline_bindings(pipeline, skills):
                 raise ContractError('智能体团队参数引用了无效岗位')
         if 'default' in parameter: _default_is_portable(parameter['default'])
     ids = {ref:index+1 for index,ref in enumerate(maps)}
-    _local_definition(pipeline, ids, maps)
+    _local_definition(pipeline, ids, maps, allow_empty_positions=allow_empty_positions)
 
 
 def verified_pipeline_asset(value):

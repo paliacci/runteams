@@ -23,7 +23,7 @@ async function read(s=current()){
    if(overview&&selection===S.sel)selection.configurationSnapshot=configuration_states;
    if(p.draft&&p.data?.source_revision!==value.source_revision)p.conflict=!p.pending;
    else{p.data=value;p.conflict=false;}
-   if(!(p.draft&&p.error==='pipelineEditor.saveRejected'))p.error='';
+   if(!(p.draft&&['pipelineEditor.saveRejected','pipelineEditor.unsaved'].includes(p.error)))p.error='';
    if(S.sel?.type==='source-pipeline'&&S.sel.id==='position'){
     void readPositionRuntime(s,S.sel.positionKey);
     openPositionConfiguration(s);
@@ -343,7 +343,7 @@ async function configurationRequest(session,method,body,receipt){const ref=sessi
 }
 async function loadSettingsData(s){
  const p=state(s);
- if(!p.data){try{const saved=JSON.parse(RunTeamsWorkState.getItem(storageKey(s))||'null');if(saved){Object.assign(p,saved);if(p.pending)p.unknown=true;}}catch(error){p.error='上次输入暂时无法读取。';}}
+ if(!p.data){try{const saved=JSON.parse(RunTeamsWorkState.getItem(storageKey(s))||'null');if(saved){Object.assign(p,saved);if(p.pending)p.unknown=true;else if(p.draft)p.error='pipelineEditor.unsaved';}}catch(error){p.error='上次输入暂时无法读取。';}}
  return read(s);
 }
 async function readEmployeeChoices(){
@@ -436,7 +436,7 @@ async function addStageMenu(trigger){
  if(p.draft||p.pending||p.saving||p.commitRefresh)return settings();
  closeTransientMenus();
  let nodes=false,ready=false,failed=false,observer,anchor=trigger,connections=[],routing=null;
- let scrollList;
+ let scrollList,submittedKey,saveFeedback;
  function updateListFade(){
   if(!scrollList)return;
   const {scrollTop,scrollHeight,clientHeight}=scrollList;
@@ -504,12 +504,15 @@ async function addStageMenu(trigger){
   if(!active())return;
   const tabs=`<div class="draft-picker-tabs" role="tablist" aria-label="环节类型" data-app-i18n-aria-label="pipelineBoard.stageTypes"><button type="button" role="tab" data-stage-tab="roles" aria-selected="${!nodes}" class="${nodes?'':'on'}" data-app-i18n="pipelineEditor.roles">岗位</button><button type="button" role="tab" data-stage-tab="nodes" aria-selected="${nodes}" class="${nodes?'on':''}" data-app-i18n="pipelineBoard.stageNodes">流程节点</button></div>`;
   let content;
-  if(routing){
+  if(submittedKey){
+   const retry=saveFeedback&&p.draft&&!p.pending&&!p.conflict?'<button type="button" class="btn sm" data-stage-save-retry data-app-i18n="employeeHistory.retry">重试</button>':'';
+   content=saveFeedback?`<p role="alert">${esc(saveFeedback)}</p>${retry}<button type="button" class="btn sm" data-stage-settings data-app-i18n="pipelineSettings.title">智能体团队设置</button>`:'<p role="status" data-app-i18n="employeeSettings.saving">正在保存…</p>';
+  }else if(routing){
    content=`<form class="source-pipeline-stage-route"><label><span data-app-i18n="pipelineBoard.stageConnection">接入流转</span><select class="inp" required data-stage-connection>${options([['','选择接入位置','pipelineBoard.chooseStageConnection'],...connections.map((edge,index)=>[String(index),edge.label])],'')}</select></label><div class="source-pipeline-stage-route-actions"><button class="btn sm" type="button" data-stage-back data-app-i18n="shell.settingsBack">返回</button><button class="btn pri sm" type="submit" data-app-i18n="pipelineBoard.add">添加</button></div></form>`;
   }else if(!ready&&failed){
    content='<p role="alert" data-app-i18n="pipelineBoard.readFailed">无法读取智能体团队。</p><button class="btn sm" type="button" data-stage-retry data-app-i18n="employeeHistory.retry">重试</button>';
   }else content=nodes?(ready?nodesMarkup():RunTeamsSkeletons.region('history',3,'pipelineBoard.loading')):rolesMarkup();
-  menu.innerHTML=title+(routing?'':tabs)+`<div class="draft-picker-panel">${content}</div>`;
+  menu.innerHTML=title+(routing||submittedKey?'':tabs)+`<div class="draft-picker-panel">${content}</div>`;
   const retry=menu.querySelector('[data-read-retry]');
   if(retry)retry.onclick=readChoices;
   RunTeamsLocale.apply(menu);
@@ -534,26 +537,38 @@ async function addStageMenu(trigger){
  }
  function chooseStage(kind,options={}){
   if(!active()||!ready)return;
+  if(!p.data.asset.pipeline.positions.length)return commit(kind,options);
   if(connections.length===1)return commit(kind,options,connections[0]);
   routing={kind,options};paint();menu.querySelector('[data-stage-connection]')?.focus({preventScroll:true});
  }
  async function commit(kind,options,route=null){
-  if(!active()||!ready||p.draft||p.pending||p.saving||p.commitRefresh||kind!=='states'&&!route)return;
-  const selection=S.sel,sequence=_detailOpenSequence;
+  if(!active()||!ready||p.draft||p.pending||p.saving||p.commitRefresh||kind!=='states'&&!route&&p.data.asset.pipeline.positions.length)return;
   const key=add(kind,{...options,immediate:true});
   if(key&&route)connectStage(p.draft.pipeline,key,kind,route);
   if(!key)return;
-  close();
+  submittedKey=key;
+  await saveStage();
+ }
+ async function saveStage(){
+  const selection=S.sel,sequence=_detailOpenSequence;
+  saveFeedback='';paint();
   await save(false,s);
-  if(!owned(s)||s.view==='conversation'||S.sel!==selection||_detailOpenSequence!==sequence)return;
-  if(p.draft||p.pending||p.commitRefresh)select('settings');
-  else if(document.activeElement===document.body||document.activeElement===anchor){
-   (document.querySelector(`.column-worker-title[data-position="${CSS.escape(key)}"]`)||stageTrigger())?.focus();
+  if(!active())return;
+  if(p.draft||p.pending||p.commitRefresh){
+   saveFeedback=p.validationError||stageCopy(p.error||'pipelineEditor.saveRejected','修改未生效。请检查后重试。');
+   paint();menu.querySelector('[data-stage-settings]')?.focus({preventScroll:true});return;
+  }
+  close();
+  if(S.sel!==selection||_detailOpenSequence!==sequence)return;
+  if(document.activeElement===document.body||document.activeElement===anchor){
+   (document.querySelector(`.column-worker-title[data-position="${CSS.escape(submittedKey)}"]`)||stageTrigger())?.focus();
   }
  }
  menu.onclick=event=>{
   const button=event.target.closest('button');if(!button)return;
   if(button.matches('[data-stage-close]')){anchor.focus({preventScroll:true});close();return;}
+  if(button.matches('[data-stage-save-retry]')&&active()&&saveFeedback&&!p.saving)return saveStage();
+  if(button.matches('[data-stage-settings]')){close();return settings();}
   if(button.matches('[data-stage-retry]'))return load();
   if(button.matches('[data-stage-create-employee]')){close();return newEmployeeConversation();}
   if(button.matches('[data-stage-back]')){routing=null;paint();menu.querySelector(nodes?'[name="stageName"]':'[data-stage-search]')?.focus({preventScroll:true});return;}

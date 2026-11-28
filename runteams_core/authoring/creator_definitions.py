@@ -53,12 +53,12 @@ def author_schema(kind, *, version='3'):
     if kind == 'pipeline':
         from runteams_core.pipelines.pipeline_dependency_contracts import schema as dependency_schema
         schema = catalog['extensions']['marketplace_pipeline']
+        graph = schema['$defs']['pipeline']
+        fields = graph['properties']
+        draft_graph = {**graph, 'properties': {**fields, 'positions': {**fields['positions'], 'minItems': 0}}}
         return {'$schema': schema['$schema'], '$defs': schema['$defs'],
             'if': {'properties': {'employees': {'maxItems': 0}}},
-            'then': {'properties': {'pipeline': {
-                'type': 'object', 'additionalProperties': False, 'required': ['name', 'positions', 'edges'],
-                'properties': {'name': schema['$defs']['pipeline']['properties']['name'],
-                               'positions': {'const': []}, 'edges': {'const': []}}}}},
+            'then': {'properties': {'pipeline': draft_graph}},
             'else': {'properties': {'pipeline': {'$ref': '#/$defs/pipeline'}}},
             'type': 'object', 'additionalProperties': False,
             'required': ['schema', 'pipeline', 'employees'], 'properties': {
