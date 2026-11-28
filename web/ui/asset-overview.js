@@ -725,7 +725,7 @@ const RunTeamsEnvironment = (() => {
   }
   return true;
  }
- function shell({title,avatar,description,descriptionControl='',descriptionDetails='',runtime='',examples='',pending='',environment=[],configuration='',version='',modeControl='',publication=null,extras='',records,identityLoading=false,versionLoading=false}){
+ function shell({title,avatar,description,descriptionControl='',descriptionDetails='',runtime='',examples='',pending='',environment=[],configuration='',version='',modeControl='',publication=null,versionFooter='',extras='',records,identityLoading=false,versionLoading=false}){
   const sel=S.sel;
   if(records){
    const revision=JSON.stringify(records.map(row=>[row.key,row.state,row.updated_at]));
@@ -744,7 +744,7 @@ const RunTeamsEnvironment = (() => {
    part('activity',activity(records||sel.overviewRecords||[]))+part('automation',RunTeamsEmployeeAutomation.overviewSection())+
    (pipeline()?part('knowledge',knowledgeSection(knowledge)):'')+
    part('configuration',configuration)+part('extras',extras);
-  return `<aside class="drawer right-detail-drawer asset-overview employee-configuration-drawer ${pipeline()?'source-pipeline-settings-drawer':''}"><div class="right-detail-scroll overview-scroll"><div class="right-detail-body overview-body">${body}</div></div>${part('version',versionToolbar({version,modeControl,publication,loading:versionLoading}))}</aside>`;
+  return `<aside class="drawer right-detail-drawer asset-overview employee-configuration-drawer ${pipeline()?'source-pipeline-settings-drawer':''}"><div class="right-detail-scroll overview-scroll"><div class="right-detail-body overview-body">${body}</div></div>${part('version',versionFooter||versionToolbar({version,modeControl,publication,loading:versionLoading}))}</aside>`;
  }
  function employeeConfiguration(panel,entry){
   if(!entry||entry.work?.history_only||panel.loading||panel.error||panel.employee_error||panel.context?.pipeline_work||panel.context?.source_pipeline_workspace)return '';
@@ -761,7 +761,8 @@ const RunTeamsEnvironment = (() => {
   const examples=conversationEmployeeExamples(panel);
   const chips=examples.map(item=>`<button type="button" onclick="conversationPanelWorkExample(this)"${conversationWorkExampleAttribute(item)}><span class="overview-example-icon" aria-hidden="true">${ICON(conversationExampleIcon(item.icon))}</span><span data-work-example-label>${esc(conversationWorkExampleText(item).title)}</span></button>`).join('');
   const version=entry?.source?.version||entry?.work?.origin?.listing_version||record.active_release?.version||entry?.asset?.version||'';
-  const publication=RunTeamsHost.assets.employeePublicationAction?.(panel,entry);
+  const versionFooter=RunTeamsHost.assets.employeeVersionFooter?.(panel,entry,version);
+  const publication=versionFooter?null:RunTeamsHost.assets.employeePublicationAction?.(panel,entry);
   const directoryLoading=!entry&&RunTeamsEmployeeDirectory.isLoading();
   const name=record.name||binding.name;
   const identityLoading=!name&&!panel.error&&(panel.loading||panel.guidanceReading||directoryLoading);
@@ -771,8 +772,8 @@ const RunTeamsEnvironment = (() => {
    environment:[{name:name||'当前员工',tools:binding.environment_tools??entry?.source?.environment_tools}],
    avatar:`<span class="overview-avatar">${workerAvatarMarkup({...record,...binding})}</span>`,description,runtime,
    examples:chips?`<div class="overview-examples">${chips}</div>`:'',versionLoading:directoryLoading,
-   configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel'),version,publication,
-   modeControl:RunTeamsHost.assets.employeeVersionControl?.(panel,entry)||''});
+   configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel'),version,publication,versionFooter,
+   modeControl:versionFooter?'':RunTeamsHost.assets.employeeVersionControl?.(panel,entry)||''});
  }
  window.RunTeamsAssetOverview={prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,sectionAction,loadingSection,textButton,labels,shell,employeeDrawer,back,backMarkup,openKnowledge,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,load};
 })();
