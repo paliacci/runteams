@@ -891,61 +891,61 @@
     "web/worker-avatars/colleague/colleague-060.svg",
     "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/assembly.webp": [
-    "web/worker-avatars/pipeline/assembly.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/assembly.svg": [
+    "web/worker-avatars/pipeline/assembly.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/branch.webp": [
-    "web/worker-avatars/pipeline/branch.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/branch.svg": [
+    "web/worker-avatars/pipeline/branch.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/compass.webp": [
-    "web/worker-avatars/pipeline/compass.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/compass.svg": [
+    "web/worker-avatars/pipeline/compass.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/flow.webp": [
-    "web/worker-avatars/pipeline/flow.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/flow.svg": [
+    "web/worker-avatars/pipeline/flow.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/grid.webp": [
-    "web/worker-avatars/pipeline/grid.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/grid.svg": [
+    "web/worker-avatars/pipeline/grid.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/hub.webp": [
-    "web/worker-avatars/pipeline/hub.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/hub.svg": [
+    "web/worker-avatars/pipeline/hub.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/lanes.webp": [
-    "web/worker-avatars/pipeline/lanes.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/lanes.svg": [
+    "web/worker-avatars/pipeline/lanes.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/layers.webp": [
-    "web/worker-avatars/pipeline/layers.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/layers.svg": [
+    "web/worker-avatars/pipeline/layers.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/loop.webp": [
-    "web/worker-avatars/pipeline/loop.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/loop.svg": [
+    "web/worker-avatars/pipeline/loop.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/merge.webp": [
-    "web/worker-avatars/pipeline/merge.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/merge.svg": [
+    "web/worker-avatars/pipeline/merge.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/orbit.webp": [
-    "web/worker-avatars/pipeline/orbit.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/orbit.svg": [
+    "web/worker-avatars/pipeline/orbit.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/queue.webp": [
-    "web/worker-avatars/pipeline/queue.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/queue.svg": [
+    "web/worker-avatars/pipeline/queue.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/relay.webp": [
-    "web/worker-avatars/pipeline/relay.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/relay.svg": [
+    "web/worker-avatars/pipeline/relay.svg",
+    "image/svg+xml"
   ],
-  "/worker-avatars/pipeline/steps.webp": [
-    "web/worker-avatars/pipeline/steps.webp",
-    "image/webp"
+  "/worker-avatars/pipeline/steps.svg": [
+    "web/worker-avatars/pipeline/steps.svg",
+    "image/svg+xml"
   ],
   "/worker-avatars/presets.json": [
     "web/worker-avatars/presets.json",

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="Petals">
+  <title>Petals</title>
+  <!-- Background matches colleague-049. -->
+  <circle cx="50" cy="50" r="44" fill="#e9e5ef"/>
+  <path fill="#536b69" d="M50 50q21-10 27 6 5 14-10 20-15 2-17-26Z"/>
+  <path fill="#5f7c79" d="M50 50q10 21-6 27-14 5-20-10-2-15 26-17Zm0 0q-21 10-27-6-5-14 10-20 15-2 17 26Z"/>
+  <path fill="#8b9e9f" d="M50 50q-10-21 6-27 14-5 20 10 2 15-26 17Z"/>
+</svg>

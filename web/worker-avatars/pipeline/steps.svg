@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="Steps">
+  <title>Steps</title>
+  <!-- Background matches colleague-044. -->
+  <circle cx="50" cy="50" r="44" fill="#eeeadf"/>
+  <path fill="#5e6255" d="M23 59q0-4 4-4h13v-9q0-4 4-4h13V32q0-4 4-4h13q4 0 4 4v38q0 5-5 5H28q-5 0-5-5Z"/>
+  <path fill="#6d705d" d="M40 46q0-4 4-4h13v33H40Zm17-14q0-4 4-4h13q4 0 4 4v43H57Z"/>
+  <path fill="#969787" d="M57 32q0-4 4-4h13q4 0 4 4v10H57Z"/>
+</svg>

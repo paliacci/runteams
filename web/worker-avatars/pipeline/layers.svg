@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="Stack">
+  <title>Stack</title>
+  <!-- Background matches colleague-051. -->
+  <circle cx="50" cy="50" r="44" fill="#e4ebee"/>
+  <path fill="#5e6255" d="m22 59 25-13q3-2 6 0l25 13q5 3 0 6L53 78q-3 2-6 0L22 65q-5-3 0-6Z"/>
+  <path fill="#6d705d" d="m22 47 25-13q3-2 6 0l25 13q5 3 0 6L53 66q-3 2-6 0L22 53q-5-3 0-6Z"/>
+  <path fill="#93978b" d="m22 35 25-13q3-2 6 0l25 13q5 3 0 6L53 54q-3 2-6 0L22 41q-5-3 0-6Z"/>
+</svg>

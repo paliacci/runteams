@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="Weave">
+  <title>Weave</title>
+  <!-- Background matches colleague-060. -->
+  <circle cx="50" cy="50" r="44" fill="#efe9df"/>
+  <path fill="#736568" d="M31 25q6 0 6 6v29q0 3 3 3h28a6 6 0 1 1 0 12H37a12 12 0 0 1-12-12V31q0-6 6-6Z"/>
+  <path fill="#aa9999" d="M25 37a12 12 0 0 1 12-12h25a12 12 0 0 1 12 12v6a6 6 0 1 1-12 0v-3q0-3-3-3H25Z"/>
+  <path fill="#8a7478" d="M69 75q-6 0-6-6v-6q0-3-3-3H45a6 6 0 1 1 0-12h18a12 12 0 0 1 12 12v9q0 6-6 6Z"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="Parallel">
+  <title>Parallel</title>
+  <!-- Background matches colleague-056. -->
+  <circle cx="50" cy="50" r="44" fill="#eeeadf"/>
+  <path fill="#536b69" d="M23 66q-4-5 0-9l23-27q4-5 9-1 5 4 1 9L33 66q-5 5-10 0Z"/>
+  <path fill="#5f7c79" d="M40 72q-5-4-1-9l23-27q4-5 9-1 5 4 1 9L49 72q-4 4-9 0Z"/>
+  <path fill="#8d9f9a" d="M58 75q-5-4-1-9l13-15q4-5 9-1 5 4 1 9L67 74q-4 5-9 1Z"/>
+</svg>

@@ -72,7 +72,7 @@ def check_creation(directory):
                 'operation_id': str(uuid.uuid4()), 'avatar': flow['avatar']})
             self.assertEqual(icon['avatar'], flow['asset_avatar'])
             self.assertEqual(icon['avatar_src'], source_pipeline_workspace.workspace(core, reference)['avatar_src'])
-            self.assertTrue(icon['avatar_src'].startswith('data:image/webp;base64,'))
+            self.assertTrue(icon['avatar_src'].startswith('data:image/svg+xml;base64,'))
             with self.assertRaises(ValueError):
                 prepare_picture('preset:pipeline:unknown')
             session = product_store.get_chat(chat_id)

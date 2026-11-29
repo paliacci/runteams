@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="Folded ribbon">
+  <title>Folded ribbon</title>
+  <!-- Background matches colleague-001. -->
+  <circle cx="50" cy="50" r="44" fill="#e1ecea"/>
+  <path fill="#485d62" d="M27 63 42 46l13 9-17 19q-5 5-10 2-6-4-1-13Z"/>
+  <path fill="#4f6970" d="m34 56 25-29q7-7 14-1l6 5-26 30q-7 8-15 3Z"/>
+  <path fill="#7e9397" d="M23 48q6-6 13 0l17 13q-6 9-15 3l-15-11q-2-2 0-5Z"/>
+</svg>

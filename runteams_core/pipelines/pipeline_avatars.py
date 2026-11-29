@@ -9,17 +9,17 @@ from runteams_core.foundation.resources import root as resource_root
 
 PREFIX = 'preset:pipeline:'
 PRESETS = (
-    ('flow', 'Conveyor'), ('branch', 'Bonsai'), ('merge', 'Folded paper'), ('loop', 'Tape spool'),
-    ('steps', 'Staircase'), ('queue', 'File rack'), ('relay', 'Two-way radios'), ('hub', 'Dock'),
-    ('layers', 'Material samples'), ('grid', 'Ceramic tray'), ('orbit', 'Saturn model'), ('lanes', 'Model tracks'),
-    ('compass', 'Pocket compass'), ('assembly', 'Gearbox'),
+    ('flow', 'Folded ribbon'), ('branch', 'Fan'), ('merge', 'Interlock'), ('loop', 'Loop'),
+    ('steps', 'Steps'), ('queue', 'Offset'), ('relay', 'Wings'), ('hub', 'Petals'),
+    ('layers', 'Stack'), ('grid', 'Tiles'), ('orbit', 'Orbit'), ('lanes', 'Parallel'),
+    ('compass', 'Folded diamond'), ('assembly', 'Weave'),
 )
 PRESET_IDS = frozenset(key for key, _ in PRESETS)
 
 
 def preset_src(reference):
     key = reference.removeprefix(PREFIX)
-    return f'/worker-avatars/pipeline/{key}.webp' if reference.startswith(PREFIX) and key in PRESET_IDS else ''
+    return f'/worker-avatars/pipeline/{key}.svg' if reference.startswith(PREFIX) and key in PRESET_IDS else ''
 
 
 @lru_cache(maxsize=len(PRESETS))
@@ -28,7 +28,7 @@ def _preset_picture(reference):
     if not src:
         raise CreatorContractError('invalid_pipeline_avatar', '预设图标不存在。')
     picture = (resource_root() / 'web' / src.lstrip('/')).read_bytes()
-    path = f'assets/avatars/{hashlib.sha256(picture).hexdigest()}.webp'
+    path = f'assets/avatars/{hashlib.sha256(picture).hexdigest()}.svg'
     employee_avatars.validate_image(path, picture)
     return path, picture
 

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="Interlock">
+  <title>Interlock</title>
+  <!-- Background matches colleague-037. -->
+  <circle cx="50" cy="50" r="44" fill="#e4ebee"/>
+  <path fill="#5d7481" d="M50 28H36a15 15 0 0 0-15 15v4a15 15 0 0 0 15 15h11v-14H36a3 3 0 0 1-3-3v-2a3 3 0 0 1 3-3h14Z"/>
+  <path fill="#52656f" d="M50 72h14a15 15 0 0 0 15-15v-4a15 15 0 0 0-15-15H53v14h11a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3H50Z"/>
+  <path fill="#889aa4" d="M42 44a6 6 0 0 1 6-6h12v12H48a6 6 0 0 1-6-6Z"/>
+  <path fill="#5d7481" d="M58 56a6 6 0 0 1-6 6H40V50h12a6 6 0 0 1 6 6Z"/>
+</svg>
