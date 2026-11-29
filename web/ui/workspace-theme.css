@@ -263,7 +263,6 @@
 
   #rgBody[data-workspace-palette] .conversation-panel-header button.pipeline-avatar:is(:hover, :focus-visible, [aria-expanded="true"]) {
     color: var(--text-primary);
-    box-shadow: 0 0 0 3px var(--surface-hover);
     outline-color: var(--text-secondary);
   }
 }
