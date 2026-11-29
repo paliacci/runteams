@@ -293,6 +293,17 @@ body.rail-resizing,body.detail-resizing{cursor:col-resize;user-select:none}.rail
   height: auto;
   aspect-ratio: 1;
 }
+.pipeline-avatar-picker .worker-avatar-grid > button[data-avatar] {
+  padding: 6px;
+}
+.pipeline-avatar-picker .worker-avatar-grid > button.selected {
+  background: var(--card-sel);
+  outline: none;
+}
+.pipeline-avatar-picker .worker-avatar-grid > button[data-avatar]:focus-visible {
+  outline: 1px dashed var(--control-focus);
+  outline-offset: 2px;
+}
 .worker-avatar-upload-tile .i{width:18px;height:18px}
 .av.a1{background:linear-gradient(155deg,#847a6c,#6b6153)}.av.a2{background:linear-gradient(155deg,#4e8f84,#3c766c)}
 .av.a3{background:linear-gradient(155deg,#b3854e,#976b3a)}.av.a4{background:linear-gradient(155deg,#a0637f,#834f68)}

@@ -23,7 +23,7 @@
 (()=>{try{const theme=localStorage.getItem('runteams_device_theme');if(theme==='light'||theme==='dark')document.documentElement.dataset.theme=theme;const saved=JSON.parse(localStorage.getItem('runteams_device_display_v1')||'{}')||{},size=[12,13,14,16,18].includes(saved.interface_font_size)?saved.interface_font_size:14,code=[11,12,13,14,16,18].includes(saved.code_font_size)?saved.code_font_size:13;document.documentElement.style.setProperty('--interface-font-size',size+'px');document.documentElement.style.setProperty('--interface-font-scale',String(size/14));document.documentElement.style.setProperty('--code-font-size',code+'px');}catch(error){}})();
 </script>
 <link rel="stylesheet" href="/ui/tokens.css?v=conversation-status-only-20261026-1.card-indicator-colors" />
-<link rel="stylesheet" href="/runteams.css?v=pipeline-docked-layout-20261120.example-attachments.drawer-edge.pipeline-portraits.workflow-default" />
+<link rel="stylesheet" href="/runteams.css?v=pipeline-docked-layout-20261120.example-attachments.drawer-edge.pipeline-portraits.workflow-default.avatar-selection" />
 <link rel="stylesheet" href="/modules/employee.css?v=employee-mcp-work-20261024.work-authorization-20261105" />
 <link rel="stylesheet" href="/ui/document-reader.css?v=20261031-1" />
     <link rel="stylesheet" href="/vendor/resource-viewer.css?v=13" />
@@ -5124,7 +5124,7 @@ async function openWorkerAvatarPicker(event,assetTarget){
     const selected=pipeline?(current?[item.avatar,item.asset_avatar].includes(current):identity?.avatar_src===item.src):RunTeamsEmployeeAvatars.matches(item,current,identity);
     const label=pipeline?item.label:`选择头像 ${index+1}`;
     const labelKey=pipeline?`pipelineAvatar.${item.id}`:'employeeSettings.avatarOption';
-    return `<button type="button" data-avatar="${esc(item.avatar)}" class="${selected?'selected':''}" aria-label="${esc(label)}" data-app-i18n-aria-label="${esc(labelKey)}" data-app-i18n-vars="${esc(JSON.stringify({index:index+1}))}" aria-pressed="${selected}"><img src="${esc(item.src)}" alt=""><span>${ICON('check')}</span></button>`;
+    return `<button type="button" data-avatar="${esc(item.avatar)}" class="${selected?'selected':''}" aria-label="${esc(label)}" data-app-i18n-aria-label="${esc(labelKey)}" data-app-i18n-vars="${esc(JSON.stringify({index:index+1}))}" aria-pressed="${selected}"><img src="${esc(item.src)}" alt="">${pipeline?'':`<span>${ICON('check')}</span>`}</button>`;
   }).join('')}<button type="button" class="worker-avatar-upload worker-avatar-upload-tile" aria-label="选择图片…" data-app-i18n-aria-label="employeeSettings.avatarUpload">${ICON('plus')}</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden></div>`;
   const file=panel.querySelector('input[type="file"]');
   panel.querySelector('.worker-avatar-grid').addEventListener('click',e=>{
