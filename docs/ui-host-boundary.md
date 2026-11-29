@@ -62,6 +62,8 @@ for contrast, and the workspace color sets the hue. Hosts can set
 or override individual roles with `--illustration-outline`,
 `--illustration-accent` and the other matching properties. Keep related
 artwork under the same palette to give it a consistent contrast and hue.
+Photo-backed detail drawers sample the visible wallpaper and drawer wash for
+the artwork surface, then choose the illustration ink independently of text.
 
 Check artwork at its rendered size. The shared artwork slots keep a
 screen-space stroke in compact layouts so angled edges stay readable on both

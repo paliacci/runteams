@@ -154,6 +154,10 @@
 
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer[data-workspace-contrast] {
     --workspace-drawer: var(--workspace-local-wash);
+    --illustration-seed: var(--workspace-local-art-seed);
+    --illustration-surface: var(--workspace-local-art-paper);
+    --illustration-ink: var(--workspace-local-art-ink);
+    --illustration-outline: var(--workspace-local-art-ink);
   }
 
   #rgBody[data-workspace-palette] .source-pipeline-view-toggle {

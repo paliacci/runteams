@@ -8,6 +8,8 @@
   let activeShell, activeWindow, activeEligible, activeBackground, activeColor;
   let photoUrl = '';
   let contrastPhoto;
+  let photoSeed;
+  let paletteSeed;
   let contrastObserver;
   let contrastRegions = [];
   let contrastLayout = '';
@@ -24,7 +26,8 @@
     '#rgDrawer > .right-detail-drawer',
     '.conversation-main .conversation-scroll-shell:has(#conversation_scroll)',
   ];
-  const regionalProperties = ['--workspace-local-ink', '--workspace-local-base', '--workspace-local-wash'];
+  const regionalProperties = ['--workspace-local-ink', '--workspace-local-base', '--workspace-local-wash',
+    '--workspace-local-art-seed', '--workspace-local-art-paper', '--workspace-local-art-ink'];
   const readingProperties = ['--workspace-reading-wash', '--workspace-reading-start', '--workspace-reading-end', '--workspace-reading-top'];
   const black = [0, 0, 0];
   const white = [255, 255, 255];
@@ -42,10 +45,13 @@
     return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
   }
 
-  function paletteForWorkspace(color) {
+  function parsePaletteSeed(color) {
     if (typeof color !== 'string' || !/^\d{1,3},\d{1,3},\d{1,3}$/.test(color)) return null;
     const seed = color.split(',').map(Number);
-    if (seed.some(channel => channel > 255)) return null;
+    return seed.every(channel => channel <= 255) ? seed : null;
+  }
+
+  function paletteForWorkspace(seed) {
     const tone = (ink, background) => {
       const paper = mix(background, seed, 0.12);
       // Bound contrast even over pure black or white under the translucent surfaces.
@@ -122,6 +128,43 @@
     return pixels;
   }
 
+  function averageColor(pixels) {
+    const sum = [0, 0, 0];
+    for (const [red, green, blue] of pixels) {
+      sum[0] += red;
+      sum[1] += green;
+      sum[2] += blue;
+    }
+    return sum.map(channel => channel / pixels.length);
+  }
+
+  function samplePhotoSeed(photo) {
+    const sample = global.document.createElement('canvas');
+    sample.width = sample.height = 24;
+    const context = sample.getContext('2d');
+    const bounds = {left: 0, top: 0, width: photo.width, height: photo.height};
+    return context ? averageColor(contrastPixels(context, photo, bounds, bounds, false)).map(Math.round) : null;
+  }
+
+  function drawerArtworkColors(pixels, seed, wash, opacity) {
+    const backdrop = mix(averageColor(pixels), wash, opacity);
+    const artworkSeed = mix(backdrop, seed, 0.45);
+    const paper = mix(mix(backdrop, artworkSeed, 0.12), white, 0.18);
+    // Check the lightest and strongest SVG fills as well as the exposed backdrop.
+    const fills = [backdrop, mix(paper, artworkSeed, 0.03), mix(paper, artworkSeed, 0.24)].map(luminance);
+    const score = color => {
+      const light = luminance(color);
+      return Math.min(...fills.map(fill => (Math.max(fill, light) + 0.05) / (Math.min(fill, light) + 0.05)));
+    };
+    const dark = mix(black, artworkSeed, 0.18);
+    const light = mix(white, artworkSeed, 0.18);
+    const tintedInk = score(dark) >= score(light) ? dark : light;
+    const highContrastInk = score(black) >= score(white) ? black : white;
+    const ink = score(tintedInk) >= 3 ? tintedInk : highContrastInk;
+    return {'--workspace-local-art-seed': rgb(artworkSeed), '--workspace-local-art-paper': rgb(paper),
+      '--workspace-local-art-ink': rgb(ink)};
+  }
+
   function readingSurface(region) {
     if (!region.matches('.conversation-scroll-shell')) return null;
     return region.closest('.source-pipeline-conversation-layer') || region.closest('.conversation-workspace-main');
@@ -135,7 +178,7 @@
   }
 
   function paintRegionalContrast() {
-    if (!contrastPhoto || !contrastRegions.length) return;
+    if (!contrastPhoto || !paletteSeed || !contrastRegions.length) return;
     const shell = activeShell.getBoundingClientRect();
     if (!shell.width || !shell.height) return;
     const dark = getComputedStyle(activeShell).colorScheme === 'dark';
@@ -159,21 +202,21 @@
     sample.height = 64;
     const context = sample.getContext('2d', {willReadFrequently: true});
     if (!context) return;
-    const seed = activeColor.split(',').map(Number);
     const changedRegions = [];
     contrastRegions.forEach((region, index) => {
       const box = boxes[index];
       if (box.width <= 0 || box.height <= 0) { clearRegion(region); return; }
       context.clearRect(0, 0, sample.width, sample.height);
       const pixels = contrastPixels(context, contrastPhoto, shell, box, dark);
-      const {ink, base, wash, opacity} = regionTone(pixels, seed);
+      const {ink, base, wash, opacity} = regionTone(pixels, paletteSeed);
       const washColor = rgb(wash, opacity);
-      if (region.style.getPropertyValue('--workspace-local-wash') !== washColor) {
+      const colors = {'--workspace-local-ink': rgb(ink), '--workspace-local-base': rgb(base), '--workspace-local-wash': washColor};
+      if (region.matches('.right-detail-drawer')) Object.assign(colors, drawerArtworkColors(pixels, paletteSeed, wash, opacity));
+      const changed = Object.entries(colors).filter(([name, color]) => region.style.getPropertyValue(name) !== color);
+      if (changed.length) {
+        for (const [name, color] of changed) region.style.setProperty(name, color);
         changedRegions.push(readingSurfaces[index] || region);
       }
-      region.style.setProperty('--workspace-local-ink', rgb(ink));
-      region.style.setProperty('--workspace-local-base', rgb(base));
-      region.style.setProperty('--workspace-local-wash', washColor);
       const surface = readingSurfaces[index];
       if (surface) {
         surface.style.setProperty('--workspace-reading-wash', washColor);
@@ -299,12 +342,15 @@
       const photo = eligible && preparedPhoto?.ready && preparedPhoto.source === background ? preparedPhoto : null;
       photoUrl = photo?.url || '';
       contrastPhoto = photo?.contrast;
+      photoSeed = null;
       if (photo) preparedPhoto = null;
     }
     if (photoUrl) {
       if (!alreadyApplied) shell.style.setProperty('--workspace-theme-photo', `url("${photoUrl}")`);
       if (!alreadyApplied || !sameColor) {
-        paintPalette(shell, paletteForWorkspace(color));
+        paletteSeed = parsePaletteSeed(color);
+        if (!paletteSeed && contrastPhoto) paletteSeed = photoSeed ||= samplePhotoSeed(contrastPhoto);
+        paintPalette(shell, paletteSeed ? paletteForWorkspace(paletteSeed) : null);
       }
       shell.dataset.workspaceTheme = 'asset';
       syncContrastRegions(shell.hasAttribute('data-workspace-palette') ? shell : null);
@@ -312,6 +358,7 @@
       return;
     }
     const previousTheme = shell.dataset.workspaceTheme;
+    paletteSeed = null;
     syncContrastRegions(null);
     shell.style.removeProperty('--workspace-theme-photo');
     if (shell.hasAttribute('data-workspace-palette')) paintPalette(shell, null);
