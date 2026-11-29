@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="Workflow">
+  <title>Workflow</title>
+  <defs>
+    <linearGradient id="face" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#a2b8b8"/>
+      <stop offset="1" stop-color="#657f87"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="44" fill="#e1ecea"/>
+  <g transform="translate(-2 -2)">
+    <path d="M36 42v9a12 12 0 0 0 12 12h12" fill="none" stroke="#465f66" stroke-width="9" stroke-linecap="round" transform="translate(2 3)"/>
+    <path d="M36 42v9a12 12 0 0 0 12 12h12" fill="none" stroke="#839ea2" stroke-width="9" stroke-linecap="round"/>
+    <path d="M26 22h15q6 0 9 4l4 5q2 3 2 7v8q0 8-8 8H35q-4 0-7-3l-5-5q-3-3-3-7V30q0-8 6-8Z" fill="#40585f"/>
+    <rect x="20" y="21" width="30" height="28" rx="7" fill="url(#face)"/>
+    <path d="M24 31v-3q0-3 4-3h14" fill="none" stroke="#cbdcda" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M56 52h15q6 0 9 4l4 5q2 3 2 7v8q0 8-8 8H65q-4 0-7-3l-5-5q-3-3-3-7v-9q0-8 6-8Z" fill="#40585f"/>
+    <rect x="50" y="51" width="30" height="28" rx="7" fill="url(#face)"/>
+    <path d="M54 61v-3q0-3 4-3h14" fill="none" stroke="#cbdcda" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+</svg>

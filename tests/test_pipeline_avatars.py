@@ -41,10 +41,11 @@ def check_avatar(directory):
             return app.dispatch('POST', '/api/device/work/source-pipelines/' + action, body)
 
         row = request('catalog', {})['items'][0]
-        check.assertNotIn('avatar_src', row)
+        check.assertEqual(row['avatar_src'], '/worker-avatars/pipeline/default.svg')
         reference = row['reference']
         old = request('workspace', {'reference': reference})
-        check.assertNotIn('avatar_src', old)
+        check.assertEqual(old['avatar_src'], row['avatar_src'])
+        check.assertNotIn('avatar', old)
         first = {'reference': reference, 'base_revision': old['source_revision'],
                  'operation_id': str(uuid4()), 'avatar': preset_items()[0]['avatar']}
         saved = request('edit', first)

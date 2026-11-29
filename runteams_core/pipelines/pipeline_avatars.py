@@ -8,12 +8,12 @@ from runteams_core.foundation.resources import root as resource_root
 
 
 PREFIX = 'preset:pipeline:'
-PRESETS = (
-    ('flow', 'Folded ribbon'), ('loop', 'Loop'), ('hub', 'Petals'), ('layers', 'Stack'),
-)
+DEFAULT_PRESET = PREFIX + 'default'
+PRESETS = (('default', 'Default workflow avatar'),)
 # Earlier source packages can still reference presets outside the picker.
 PRESET_IDS = frozenset(key for key, _ in PRESETS) | {
     'branch', 'merge', 'steps', 'queue', 'relay', 'grid', 'orbit', 'lanes', 'compass', 'assembly',
+    'flow', 'loop', 'hub', 'layers',
 }
 
 
@@ -73,7 +73,7 @@ def image_src(asset):
     if 'avatar_file' in asset:
         raise CreatorContractError('invalid_pipeline_avatar', '智能体团队图标附件与引用不匹配。')
     if reference is None:
-        return ''
+        return preset_src(DEFAULT_PRESET)
     url = preset_src(reference) or employee_avatars.preset_src(reference)
     if not url:
         raise CreatorContractError('invalid_pipeline_avatar', '预设图标不存在。')

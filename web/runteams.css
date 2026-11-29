@@ -285,8 +285,8 @@ body.rail-resizing,body.detail-resizing{cursor:col-resize;user-select:none}.rail
 .worker-avatar-grid>.worker-avatar-upload-tile:hover{color:var(--ink2);background:var(--panel)}
 .worker-avatar-grid>.worker-avatar-upload-tile::after{display:none}
 .pipeline-avatar-picker .worker-avatar-grid {
-  width: min(254px, calc(100vw - 46px));
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: min(104px, calc(100vw - 46px));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .pipeline-avatar-picker .worker-avatar-grid > button {
   width: 100%;

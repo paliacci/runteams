@@ -95,9 +95,9 @@ def _source_catalog(reader, scope, removed):
                         continue
                     ref = pipeline_references.reference(source_id, path, scope=scope)
                     asset = _pipeline_definition(files, path)
-                    avatar_src = image_src(source_fields(asset, files))
                     rows.append({'reference': ref, 'name': asset['pipeline']['name'], 'revision': revision,
-                                 'allowed_modes': current().allowed_modes(ref), **({'avatar_src': avatar_src} if avatar_src else {})})
+                                 'allowed_modes': current().allowed_modes(ref),
+                                 'avatar_src': image_src(source_fields(asset, files))})
         except (ValueError, OSError, ContractError) as exc:
             errors.append({'source_id': source_id, 'error': str(exc)})
     if not errors and signature is not None and signature == _catalog_signature(reader, scope, removed):
@@ -191,7 +191,7 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
             board_chat = {key: session[key] for key in ('id', 'public_id', 'owner_path', 'storage_scope')}
     return {'reference': ref, **({'page_id': page_id(ref)} if background_revision is None else {}),
             'name': asset['pipeline']['name'], 'description': asset.get('description', ''), 'source_revision': revision,
-            **({'avatar': icon['avatar'], 'avatar_src': image_src(icon)} if icon else {}),
+            **({'avatar': icon['avatar']} if icon else {}), 'avatar_src': image_src(icon),
             **(display_fields(asset, files=files) if revision != background_revision else {}),
             **upstream, 'missing_route_targets': missing_route_targets(asset['pipeline']), 'pipeline': copy.deepcopy(asset['pipeline']), 'programs_available': bool(asset.get('programs')),
             'runtime': runtime, 'workflows': workflows,

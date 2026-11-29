@@ -64,14 +64,12 @@ def check_creation(directory):
             last = edit(updated['revision'])
             self.assertEqual(last['pipeline']['positions'], graph['positions'])
             presets = preset_items()
-            self.assertEqual([item['id'] for item in presets], ['flow', 'loop', 'hub', 'layers'])
-            self.assertTrue(all(item['avatar'].startswith('preset:pipeline:') for item in presets))
-            self.assertEqual(len({item['asset_avatar'] for item in presets}), len(presets))
+            self.assertEqual([item['id'] for item in presets], ['default'])
             self.assertEqual(image_src({'avatar': 'preset:pipeline:branch'}), '/worker-avatars/pipeline/branch.svg')
-            flow = presets[0]
+            default = presets[0]
             icon = source_pipeline_settings.edit(core, {'reference': reference, 'base_revision': last['revision'],
-                'operation_id': str(uuid.uuid4()), 'avatar': flow['avatar']})
-            self.assertEqual(icon['avatar'], flow['asset_avatar'])
+                'operation_id': str(uuid.uuid4()), 'avatar': default['avatar']})
+            self.assertEqual(icon['avatar'], default['asset_avatar'])
             self.assertEqual(icon['avatar_src'], source_pipeline_workspace.workspace(core, reference)['avatar_src'])
             self.assertTrue(icon['avatar_src'].startswith('data:image/svg+xml;base64,'))
             with self.assertRaises(ValueError):

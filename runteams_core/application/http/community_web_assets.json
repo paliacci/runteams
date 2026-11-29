@@ -903,6 +903,10 @@
     "web/worker-avatars/pipeline/compass.svg",
     "image/svg+xml"
   ],
+  "/worker-avatars/pipeline/default.svg": [
+    "web/worker-avatars/pipeline/default.svg",
+    "image/svg+xml"
+  ],
   "/worker-avatars/pipeline/flow.svg": [
     "web/worker-avatars/pipeline/flow.svg",
     "image/svg+xml"
