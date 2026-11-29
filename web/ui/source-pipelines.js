@@ -436,6 +436,7 @@
  function editIcon(event){
   const s=current();if(!canEditIcon(s))return;
   return openWorkerAvatarPicker(event,{
+   kind:'pipeline',
    current:()=>matches(s)&&canEditIcon(s),
    identity:()=>s.data,
    async save(avatar){

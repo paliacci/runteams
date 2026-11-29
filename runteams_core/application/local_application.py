@@ -174,6 +174,10 @@ class LocalApplication:
             _fields(data, set())
             from runteams_core.employees.employee_avatars import preset_items
             return {'presets': preset_items()}
+        if method == 'GET' and path == '/api/pipeline-avatars':
+            _fields(data, set())
+            from runteams_core.pipelines.pipeline_avatars import preset_items
+            return {'presets': preset_items()}
         if path.startswith('/api/creator-source/drafts'):
             from runteams_core.authoring.source.local_creator_sources import dispatch
             with self.runtime.lock, self.runtime.scope():

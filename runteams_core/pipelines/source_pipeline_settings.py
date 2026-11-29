@@ -267,13 +267,12 @@ def edit(core, data, *, before_commit=None, board_edit=False):
     operation = 'pipeline-edit-' + digest(ref)[:32] + '-' + data['operation_id']
     asset = data.get('asset')
     if 'avatar' in data:
-        from runteams_core.employees.employee_avatars import prepare_picture
+        from runteams_core.pipelines.pipeline_avatars import image_src, prepare_picture, source_fields
         reference, picture = prepare_picture(data['avatar'])
         files[reference] = picture
         asset = {**previous, 'avatar': reference}
         files[ref['pipeline_source']] = canonical(asset)
         result = revisions.commit(files, data['base_revision'], operation)
-        from runteams_core.pipelines.pipeline_avatars import image_src, source_fields
         return {'reference': ref, 'revision': result['revision'], 'avatar': reference,
                 'avatar_src': image_src(source_fields(asset, files)), 'storage_scope': 'device'}
     if 'restore_revision' in data:

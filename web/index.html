@@ -15,8 +15,8 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261021-contrast" />
 <!-- runteams-support-config -->
 
-<script src="/ui/locale-zh-cn.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members.standard-read-failure.composer-import"></script>
-<script src="/ui/locale-en.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members.standard-read-failure.composer-import"></script>
+<script src="/ui/locale-zh-cn.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members.standard-read-failure.composer-import.pipeline-avatars"></script>
+<script src="/ui/locale-en.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members.standard-read-failure.composer-import.pipeline-avatars"></script>
 <script src="/ui/locale.js?v=workspace-chrome-20261104.locale-review"></script>
 <script data-runteams-appearance>
 // Device appearance setting: apply before styles and the first rendered frame.
@@ -103,7 +103,7 @@
 <script src="/vendor/lottie-light.min.js?v=5.13.0"></script>
 <script src="/ui/pipeline-status-motion.js?v=20261104"></script>
 <script src="/ui/header-status.js?v=shared-header-20261104.employee-task-status-only-20261105"></script>
-<script src="/ui/source-pipelines.js?v=visible-employees.route-receipt.board-first.pipeline-chat-motion-20261121.inline-activity.object-urls.owned-chats.canonical.short8.version-check.2.asset-missing-1.missing-art-2.mode-before-drawer.standard-read-failure"></script>
+<script src="/ui/source-pipelines.js?v=visible-employees.route-receipt.board-first.pipeline-chat-motion-20261121.inline-activity.object-urls.owned-chats.canonical.short8.version-check.2.asset-missing-1.missing-art-2.mode-before-drawer.standard-read-failure.pipeline-avatars"></script>
 <script src="/ui/configuration-fields.js?v=task-revenuecat-20261106.configuration-autosave.silent-autosave.credential-filename.credential-selection.shared-credential-controls.credential-configured-field.explicit-credential-entry.direct-secret-input.reveal-saved-credential.masked-credential-edit.shared-config-input-style.asset-guide-polish-1"></script>
 <script src="/ui/configuration-form.js?v=shared-configuration-form-20261106.4.configuration-autosave.2.silent-autosave"></script>
 <script src="/ui/source-pipeline-panels.js?v=footer-order-20261120.inline-activity.shared-toolbar.market-states.chat-setup-2.role-empty.first-stage.stable-drawer.description.placement.remove-step.drawer.team-members.header-mode.standard-read-failure"></script>
@@ -5026,6 +5026,7 @@ function workerAvatarSrc(avatar,worker){return RunTeamsEmployeeAvatars.src(avata
 function workerAvatarLoadFailed(image){const avatar=image?.parentElement;if(!avatar?.classList.contains('av'))return;avatar.classList.remove('has-image');avatar.classList.add('is-default');image.outerHTML=ICON(avatar.classList.contains('pipeline-avatar')?'flow':'user');}
 function workerAvatarMarkup(worker,{id="",editor=false}={}){const avatar=String(worker?.avatar||DEFAULT_EMPLOYEE_AVATAR),src=workerAvatarSrc(avatar,worker),live=id==='conversation_worker_avatar'?RunTeamsEmployeeAvatars.liveMarkup(avatar,worker):'',tag=editor?"button":"span",attrs=editor?` type="button" onclick="openWorkerAvatarPicker(event)" aria-label="更换头像" data-app-i18n-aria-label="employeeSettings.avatarChange" aria-haspopup="dialog" aria-expanded="false"`:"";return `<${tag}${id?` id="${id}"`:""} class="av ${src?'has-image':'is-default'}${editor?' worker-avatar-button':''}" data-avatar="${esc(avatar)}"${attrs}>${live||(src?`<img src="${esc(src)}" alt="" onerror="workerAvatarLoadFailed(this)">`:ICON("user"))}</${tag}>`;}
 let _workerAvatarPresets=null,_workerAvatarPicker=null,_workerAvatarAnchor=null,_workerAvatarTarget=null,_workerAvatarListeners=null;
+let _pipelineAvatarPresets=null;
 window.addEventListener('runteams:business-scope-changed',()=>closeWorkerAvatarPicker());
 function closeWorkerAvatarPicker(){
   _workerAvatarListeners?.abort();_workerAvatarListeners=null;
@@ -5085,7 +5086,7 @@ async function openWorkerAvatarPicker(event,assetTarget){
   event?.preventDefault();event?.stopPropagation();const anchor=event?.currentTarget||document.getElementById('worker_avatar');if(!anchor)return;
   if(_workerAvatarTarget){const same=_workerAvatarAnchor===anchor&&workerAvatarTargetCurrent(_workerAvatarTarget);closeWorkerAvatarPicker();if(same)return;}
   const entry=assetTarget?null:workerAvatarEditableEntry();if(!assetTarget&&!entry)return;
-  const scope=_employeeBusinessScopeSequence,owner=S.conversationPanel;
+  const scope=_employeeBusinessScopeSequence,owner=S.conversationPanel,pipeline=assetTarget?.kind==='pipeline';
   const target=assetTarget||{
     current:()=>scope===_employeeBusinessScopeSequence&&owner===S.conversationPanel&&workerAvatarEditableEntry()?.key===entry.key,
     identity:()=>RunTeamsEmployeeDirectory.entryFor(entry.key)?.record,
@@ -5097,20 +5098,29 @@ async function openWorkerAvatarPicker(event,assetTarget){
   const {signal}=_workerAvatarListeners;
   view.addEventListener('pagehide',closeWorkerAvatarPicker,{signal});
   anchor.setAttribute('aria-expanded','true');
-  if(!_workerAvatarPresets){
+  let presets=pipeline?_pipelineAvatarPresets:_workerAvatarPresets;
+  if(!presets){
     anchor.setAttribute('aria-busy','true');
-    try{const out=await api('/api/employee-avatars');if(!workerAvatarTargetCurrent(target))return;if(out.error)throw new Error(out.error);_workerAvatarPresets=out.presets||[];}
+    try{
+      const out=await api(pipeline?'/api/pipeline-avatars':'/api/employee-avatars');
+      if(!workerAvatarTargetCurrent(target))return;
+      if(out.error)throw new Error(out.error);
+      presets=out.presets||[];
+      if(pipeline)_pipelineAvatarPresets=presets;else _workerAvatarPresets=presets;
+    }
     catch(error){if(workerAvatarTargetCurrent(target)){closeWorkerAvatarPicker();toast('无法载入头像。请重试。','err','employeeSettings.avatarLoadFailed');}return;}
     finally{anchor.removeAttribute('aria-busy');}
   }
   if(!anchor.isConnected||!workerAvatarTargetCurrent(target)){if(_workerAvatarTarget===target)closeWorkerAvatarPicker();return;}
   const identity=target.identity(),current=String(identity?.avatar||(assetTarget?'':DEFAULT_EMPLOYEE_AVATAR)),panel=doc.createElement('div');
   panel.id='workerAvatarPicker';panel.className='worker-avatar-picker';panel.setAttribute('role','dialog');
-  panel.setAttribute('aria-label',assetTarget?'选择智能体团队图标':'选择员工头像');
-  panel.dataset.appI18nAriaLabel=target.labelKey||(assetTarget?'pipelineBoard.iconPicker':'employeeSettings.avatarPicker');
-  panel.innerHTML=`<div class="worker-avatar-grid">${_workerAvatarPresets.map((item,index)=>{
-    const selected=RunTeamsEmployeeAvatars.matches(item,current,identity);
-    return `<button type="button" data-avatar="${esc(item.avatar)}" class="${selected?'selected':''}" aria-label="选择头像 ${index+1}" data-app-i18n-aria-label="employeeSettings.avatarOption" data-app-i18n-vars="${esc(JSON.stringify({index:index+1}))}" aria-pressed="${selected}"><img src="${esc(item.src)}" alt=""><span>${ICON('check')}</span></button>`;
+  panel.setAttribute('aria-label',pipeline?'选择智能体团队图标':'选择员工头像');
+  panel.dataset.appI18nAriaLabel=pipeline?'pipelineBoard.iconPicker':'employeeSettings.avatarPicker';
+  panel.innerHTML=`<div class="worker-avatar-grid">${presets.map((item,index)=>{
+    const selected=pipeline?[item.avatar,item.asset_avatar].includes(current):RunTeamsEmployeeAvatars.matches(item,current,identity);
+    const label=pipeline?item.label:`选择头像 ${index+1}`;
+    const labelKey=pipeline?`pipelineAvatar.${item.id}`:'employeeSettings.avatarOption';
+    return `<button type="button" data-avatar="${esc(item.avatar)}" class="${selected?'selected':''}" aria-label="${esc(label)}" data-app-i18n-aria-label="${esc(labelKey)}" data-app-i18n-vars="${esc(JSON.stringify({index:index+1}))}" aria-pressed="${selected}"><img src="${esc(item.src)}" alt=""><span>${ICON('check')}</span></button>`;
   }).join('')}<button type="button" class="worker-avatar-upload worker-avatar-upload-tile" aria-label="选择图片…" data-app-i18n-aria-label="employeeSettings.avatarUpload">${ICON('plus')}</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden></div>`;
   const file=panel.querySelector('input[type="file"]');
   panel.querySelector('.worker-avatar-grid').addEventListener('click',e=>{
