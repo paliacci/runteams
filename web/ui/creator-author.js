@@ -32,29 +32,6 @@ async function attachKnowledge(){
  }catch(error){if(valid(s))s.error=error.message;}
  finally{if(valid(s)){s.saving=false;await sync(true);repaint();}}
 }
-let importing=false;
-function choosePackage(){
- if(importing)return;
- const owner=deviceScope(),headers=RunTeamsHost.session.headers(S);
- const input=document.createElement('input');input.type='file';input.accept='.zip';
- input.onchange=async()=>{
-  const file=input.files[0];if(!file||owner!==deviceScope()||importing)return;
-  importing=true;toast(RunTeamsLocale.t('materials.importing',{},'正在导入资产…'),'info');
-  try{
-   const response=await fetch(localPath+'/import',{method:'POST',credentials:'same-origin',redirect:'error',headers:{...headers,'Content-Type':'application/zip'},body:file});
-   const data=await response.json();if(owner!==deviceScope())return;
-   if(!response.ok)throw Error(data.error||RunTeamsLocale.t('materials.failed',{},'资产导入失败。'));
-   if(document.querySelector('[data-pipeline-create-fields]'))RunTeamsSourcePipelines.closeCreation();
-   await Promise.all([RunTeamsSourcePipelines.refreshCatalog(),RunTeamsEmployeeDirectory.refresh()]);
-   if(owner!==deviceScope())return;
-   toast(RunTeamsLocale.t('materials.imported',{},'资产已导入。'),'ok');
-   const flow=RunTeamsSourcePipelines.items().find(item=>item.reference?.source_id===data.id);
-   if(flow)await RunTeamsSourcePipelines.openReference(flow.reference);
-  }catch(error){if(owner===deviceScope())toast(error.message,'error');}
-  finally{importing=false;}
- };
- input.click();
-}
 async function exportSource(){
  const s=current();if(!s?.localDraft||!s.revision||busy(s)||s.editing)return;
  const id=s.localDraft.id,revision=s.revision,request=new AbortController();s.exportRequest=request;s.exporting=true;s.error='';repaint();
@@ -528,5 +505,5 @@ function decorateHeader(){
   collapseLabel:s.configurationReturn?'返回员工设置':'关闭详情',collapseLabelKey:s.configurationReturn?'employeeHistory.backToSettings':undefined,extras:{text:'资源',textKey:'employeeSettings.resources',back,actions}});
 }
 for(const event of ['runteams:business-scope-will-change','runteams:business-scope-changed'])window.addEventListener(event,()=>{state?.exportRequest?.abort();if(operationOwner)closeOperation();releasePreview();state=null;});
-window.RunTeamsCreatorAuthor={choosePackage,attachKnowledge,historyList,leave,decorateHeader,openSource,openEmployee,close,exportSource,current,open,sync,select,edit,add,cancel,changed,pathChanged,save,remove,upload,receipt,retryLocalSave,drawer,capture,openLocal,history,closeHistory,retryHistory,confirmRestore,attachSourceActions,openOperation,closeOperation,restore,continueWithAgent,openRecoveryChat,recoverAuthoring,buildLocal,readBuild,cancelBuild};
+window.RunTeamsCreatorAuthor={attachKnowledge,historyList,leave,decorateHeader,openSource,openEmployee,close,exportSource,current,open,sync,select,edit,add,cancel,changed,pathChanged,save,remove,upload,receipt,retryLocalSave,drawer,capture,openLocal,history,closeHistory,retryHistory,confirmRestore,attachSourceActions,openOperation,closeOperation,restore,continueWithAgent,openRecoveryChat,recoverAuthoring,buildLocal,readBuild,cancelBuild};
 })();

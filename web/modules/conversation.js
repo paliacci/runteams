@@ -2056,7 +2056,7 @@ function conversationPanelEmpty(panel=S.conversationPanel,composer=''){
       const prefix=employeeCreation?'employeeCreate':'newConversation';
       return conversationNewAction(label,`conversationHomeInsertChoice('${key}')`,icon,description,index,{title:`${prefix}.${key}Title`,detail:`${prefix}.${key}Detail`});
     }).join('');
-    return conversationNewEmpty({title:employeeCreation?'这名员工要负责什么？':'今天想完成什么？',titleKey:employeeCreation?'employeeCreate.title':'newConversation.title',actions:actions+(employeeCreation?conversationNewAction('导入资产包','RunTeamsCreatorAuthor.choosePackage()','doc','使用已有员工和随附素材',2,{title:'materials.import',detail:'materials.use'}):''),composer});
+    return conversationNewEmpty({title:employeeCreation?'这名员工要负责什么？':'今天想完成什么？',titleKey:employeeCreation?'employeeCreate.title':'newConversation.title',actions,composer});
   }
   const items=conversationPanelStarterItems(panel);
   const actions=items.map(([label,prompt,description,icon,key],index)=>{
@@ -2577,12 +2577,6 @@ function toggleConversationCode(button){const expanded=button.getAttribute('aria
 function conversationNewRoute(purpose=''){return purpose==='create-employee'?'/chat/new?purpose=create-employee':'/chat/new';}
 function conversationNewWindowKey(purpose=''){return purpose==='create-employee'?'chat:new:create-employee':'chat:new';}
 function conversationEmployeeCreation(panel=S.conversationPanel){return !!panel&&!panel.context?.source_pipeline_workspace&&!panel.context?.creator_local_source_id&&((conversationContextType(panel)==='general'&&conversationContext(panel).purpose==='create-employee')||conversationIs(panel,'worker','create'));}
-function conversationHomeHeader(panel,controls=''){
- const importAction=conversationEmployeeCreation(panel)?`<button type="button" class="conversation-home-import" title="在输入框中填写导入请求，发送前可编辑" data-app-i18n-title="employeeCreate.importHint" onclick="conversationHomeInsertChoice('import')">${ICON('import')}<span data-app-i18n="employeeCreate.import">准备导入资源包</span></button>`:'';
- const actions=controls+importAction;
- return actions?RunTeamsShell.pageHeader('',actions,false):'';
-}
-function conversationEmployeeImportPrompt(){return '帮我导入这个员工资源包。';}
 function conversationHomeItems(panel=S.conversationPanel){
  if(conversationEmployeeCreation(panel))return [
   ['content','内容创作','创建一名内容创作员工，主要负责：','撰写文章、打磨文案，完成日常创作。','edit'],
@@ -2595,14 +2589,10 @@ function conversationHomeItems(panel=S.conversationPanel){
  ['resource','查找资源','查找适合以下工作的员工、技能或智能体团队：','根据你的需求，查找合适的员工、技能或智能体团队。','search-rail'],
 ];}
 function conversationHomeAvailable(panel){return !!panel&&!panel.messages?.length&&!panel.work?.length&&!panel.busy&&!panel.context?.source_pipeline_workspace&&!conversationEmployeeGuidance(panel)&&(conversationContextType(panel)==='general'||conversationEmployeeCreation(panel));}
-function conversationEmployeePromptChoices(panel){
- const entries=conversationHomeItems(panel).map(([key,,prompt])=>[key,prompt]);
- return [...entries,['import',conversationEmployeeImportPrompt()]];
-}
 function conversationHomeInsertChoice(key){
  const panel=S.conversationPanel;if(S.conversationDebugType||!conversationHomeAvailable(panel))return;
  const employee=conversationEmployeeCreation(panel),prefix=employee?'employeeCreate':'newConversation';
- const choices=employee?conversationEmployeePromptChoices(panel):conversationHomeItems(panel).map(([name,,prompt])=>[name,prompt]);
+ const choices=conversationHomeItems(panel).map(([name,,prompt])=>[name,prompt]);
  const entry=choices.find(([name])=>name===key);if(!entry)return;
  const prompt=globalThis.RunTeamsLocale?.t(`${prefix}.${key}Prompt`,{},entry[1])??entry[1];
  const prompts=choices.flatMap(([name,fallback])=>[fallback,...['zh-CN','en'].map(locale=>globalThis.RUNTEAMS_LOCALES?.[locale]?.[`${prefix}.${name}Prompt`])]).filter(Boolean);

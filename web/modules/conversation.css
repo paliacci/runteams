@@ -1663,10 +1663,6 @@ button.cmessage-image { padding:0; cursor:pointer; }
   text-align:left;
 }
 .conversation-main .conversation-home-composer .ccomposer {margin:0;max-width:none;}
-.conversation-panel-header .conversation-home-import{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:6px;min-height:30px;margin:0;margin-inline-start:auto;padding:4px 10px;border:1px solid var(--border-default);border-radius:8px;background:transparent;color:var(--text-secondary);font:400 calc(12px * var(--interface-font-scale,1))/20px var(--ui);white-space:nowrap;cursor:pointer;}
-.conversation-panel-header .conversation-home-import>.i{width:14px;height:14px;}
-.conversation-panel-header .conversation-home-import:hover{background:var(--surface-hover);color:var(--text-primary);}
-.conversation-panel-header .conversation-home-import:focus-visible{outline:2px solid var(--text-secondary);outline-offset:-2px;}
 .conversation-main .conversation-home-composer .sendbtn{background:var(--text-primary);color:var(--surface);}
 .conversation-main .conversation-home-composer .sendbtn:disabled{background:var(--surface-hover);color:var(--text-muted);}
 .conversation-main .conversation-home-composer .ccomposer:focus-within{border-color:var(--text-secondary)!important;box-shadow:none;}
