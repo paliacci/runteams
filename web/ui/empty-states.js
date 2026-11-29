@@ -1,99 +1,99 @@
-/* Empty-state illustrations share a 96 × 64 grid and inherit the surface foreground. */
+/* Shared card illustrations for empty content and unavailable assets. */
 window.RunTeamsEmptyStates = (() => {
-  function illustration(content) {
-    return `<svg viewBox="0 0 96 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" fill="none" stroke-linecap="round" stroke-linejoin="round">${content}</svg>`;
+  const outline = 'var(--avatar-blue)';
+  const surface = 'var(--surface)';
+  const tint = 'var(--editor-palette-bg-blue)';
+  const marks = Object.freeze({
+    search: '<circle cx="14" cy="14" r="7"/><path d="m19 19 6 6"/>',
+    plus: '<path d="M16 8v16M8 16h16"/>',
+    check: '<path d="m8 16 5 5 11-11"/>',
+    clock: '<circle cx="16" cy="16" r="10"/><path d="M16 10v6l4 3"/>',
+    spark: '<path d="M16 6c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10Z"/>',
+    lock: '<rect x="8" y="14" width="16" height="12" rx="3"/><path d="M12 14v-4a4 4 0 0 1 8 0v4m-4 5v2"/>',
+    upload: '<path d="M16 23V7m-6 6 6-6 6 6M8 23v3h16v-3"/>',
+    person: '<circle cx="16" cy="11" r="4.5"/><path d="M7 25c0-4 4-7 9-7s9 3 9 7"/>',
+    message: '<path d="M7 8h18v12H14l-5 4v-4H7zM11 12h10m-10 4h7"/>',
+    info: '<path d="M16 9v8m0 5h.01"/>',
+  });
+
+  function illustration(foreground, badge = '') {
+    return `<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="280" height="184" viewBox="0 0 280 184" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="140" cy="98" rx="94" ry="65" fill="var(--accent-subtle)" opacity=".55"/>
+      <ellipse cx="141" cy="166" rx="78" ry="5" fill="var(--border-control)" opacity=".12"/>
+      <g transform="rotate(-9 126 89)">
+        <rect x="74" y="33" width="108" height="118" rx="10" fill="var(--surface-subtle)" stroke="${outline}" stroke-width="1.4"/>
+        <path d="M88 50h23m-23 13h55M88 128h24" stroke="${outline}" stroke-width="2" opacity=".24"/>
+      </g>
+      ${foreground}
+      ${badge ? `<circle cx="207" cy="123" r="28" fill="${tint}" stroke="${outline}" stroke-width="1.5"/>
+      <circle cx="207" cy="123" r="21" fill="${surface}"/>
+      <g transform="translate(191 107)" stroke="${outline}" stroke-width="1.75">${badge}</g>` : ''}
+      <path d="M53 92v10m-5-5h10M227 42v8m-4-4h8" stroke="${outline}" stroke-width="1.4" opacity=".56"/>
+      <circle cx="230" cy="68" r="3" fill="${outline}" opacity=".30"/>
+      <circle cx="65" cy="130" r="2.5" fill="${outline}" opacity=".24"/>
+    </svg>`;
   }
 
-  const lens = `<circle cx="62" cy="40" r="10" fill="var(--surface)" stroke="currentColor" stroke-width="2.5"/>
-    <circle cx="62" cy="40" r="8" fill="currentColor" opacity=".12"/>
-    <path d="m70 48 7 7" stroke="currentColor" stroke-width="3.5"/>`;
-  const document = `<path d="M28 10h26l11 11v28a4 4 0 0 1-4 4H28a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4Z" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-opacity=".75" stroke-width="2"/>
-    <path d="M54 11v10h10M33 29h17m-17 9h12" stroke="currentColor" stroke-width="2.5" opacity=".66"/>`;
-  const skill = `<rect x="23" y="13" width="44" height="38" rx="7" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-opacity=".75" stroke-width="2"/>
-    <path d="m43 21 3.8 7.2 7.2 3.8-7.2 3.8L43 43l-3.8-7.2L32 32l7.2-3.8Z" fill="currentColor" opacity=".78"/>`;
+  function card(motif, badge) {
+    return illustration(`<g transform="rotate(5 146 101)">
+      <rect x="86" y="45" width="115" height="111" rx="10" fill="${surface}" stroke="${outline}" stroke-width="1.6"/>
+      <path d="M87 67h113" stroke="var(--border-default)"/>
+      <circle cx="98" cy="56" r="2" fill="${outline}" opacity=".46"/>
+      <circle cx="106" cy="56" r="2" fill="${outline}" opacity=".25"/>
+      <rect x="98" y="78" width="41" height="41" rx="7" fill="${tint}"/>
+      <g transform="translate(102.5 82.5)" stroke="${outline}" stroke-width="1.7">${motif}</g>
+      <path d="M150 86h36m-36 10h26m-26 10h29M100 132h75m-75 10h58" stroke="${outline}" stroke-width="2.4" opacity=".32"/>
+    </g>`, badge);
+  }
+
+  const file = '<path d="M9 5h10l5 5v16H9zM19 5v6h5m-11 5h7m-7 5h5"/>';
+  const folder = '<path d="M5 11h9l3 3h10l-3 11H7L5 11Zm3 0V7h8l3 3h5v4"/>';
+  const checklist = '<rect x="7" y="6" width="18" height="21" rx="3"/><path d="m10 13 2 2 3-4m-5 10 2 2 3-4m3-5h4m-4 8h4"/>';
+  const team = '<rect x="12" y="5" width="8" height="7" rx="2"/><rect x="4" y="20" width="8" height="7" rx="2"/><rect x="20" y="20" width="8" height="7" rx="2"/><path d="M16 12v4m-8 4v-4h16v4"/>';
+  const calendar = '<rect x="5" y="8" width="22" height="18" rx="3"/><path d="M5 14h22M11 5v6m10-6v6m-10 7h2m4 0h2m-8 4h2m4 0h2"/>';
+  const box = '<path d="m5 11 11-5 11 5v13l-11 5-11-5zm0 0 11 5 11-5m-11 5v13m-5-20 11 5"/>';
+  const bin = '<path d="M7 10h18m-2 0-1 16H10L9 10m4 0V6h6v4m-5 4v8m4-8v8"/>';
+  const devices = `<g transform="rotate(-4 142 101)" stroke="${outline}">
+    <rect x="84" y="57" width="109" height="70" rx="9" fill="${surface}" stroke-width="1.6"/>
+    <rect x="93" y="66" width="91" height="48" rx="4" fill="${tint}" stroke="none"/>
+    <path d="M125 143h43m-31-16-3 16m21-16 3 16M105 81h49m-49 10h35" stroke-width="2" opacity=".56"/>
+    <rect x="169" y="82" width="36" height="67" rx="7" fill="${surface}" stroke-width="1.6"/>
+    <rect x="174" y="91" width="26" height="45" rx="3" fill="${tint}" stroke="none"/>
+    <path d="M183 142h8" stroke-width="1.6"/>
+  </g>`;
+
   const art = {
-    get employeeChoices() { return window.RunTeamsLoadFailure.artwork; },
-    get missingAsset() { return window.RunTeamsLoadFailure.artwork; },
-    records: illustration(`
-      <rect x="24" y="12" width="49" height="39" rx="6" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".76" stroke-width="2"/>
-      <path d="M24 22h49" stroke="currentColor" stroke-opacity=".34" stroke-width="2"/>
-      <rect x="31" y="16" width="12" height="3" rx="1.5" fill="currentColor" opacity=".64"/>
-      <path d="M34 31v11" stroke="currentColor" stroke-opacity=".52" stroke-width="2"/>
-      <g fill="currentColor"><circle cx="34" cy="31" r="3"/><circle cx="34" cy="42" r="3" opacity=".67"/></g>
-      <path d="M43 31h19m-19 11h13" stroke="currentColor" stroke-width="3" opacity=".68"/>`),
-    documents: illustration(`
-      <path d="M15 22a4 4 0 0 1 4-4h17l6 6h31a4 4 0 0 1 4 4v20H15Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.8" stroke-opacity=".58"/>
-      <path d="M40 11h18l8 8v21H37V14a3 3 0 0 1 3-3Z" fill="var(--surface)" stroke="currentColor" stroke-width="1.8"/>
-      <path d="M58 12v7h7m-22 5h14" stroke="currentColor" stroke-width="1.7" opacity=".65"/>
-      <path d="M17 30h60a3 3 0 0 1 3 4l-4 16a4 4 0 0 1-4 3H22a4 4 0 0 1-4-3l-4-16a3 3 0 0 1 3-4Z" fill="var(--surface)" stroke="currentColor" stroke-width="1.8"/>
-      <path d="M18 31h58l-5 21H23Z" fill="currentColor" fill-opacity=".13"/>
-      <path d="M39 41h15" stroke="currentColor" stroke-width="2.5" opacity=".72"/>`),
-    archive: illustration(`
-      <path d="M21 23h54v25a4 4 0 0 1-4 4H25a4 4 0 0 1-4-4Z" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-opacity=".78" stroke-width="1.7"/>
-      <rect x="18" y="15" width="60" height="10" rx="3" fill="var(--surface)" stroke="currentColor" stroke-width="1.7"/>
-      <rect x="19" y="16" width="58" height="8" rx="2" fill="currentColor" opacity=".16"/>
-      <rect x="39" y="32" width="18" height="3" rx="1.5" fill="currentColor" opacity=".64"/>`),
-    railEmployees: illustration(`
-      <rect x="18" y="14" width="60" height="38" rx="6" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-opacity=".75" stroke-width="2"/>
-      <circle cx="36" cy="28" r="5" fill="currentColor" opacity=".74"/>
-      <path d="M26 42c0-5 4-8 10-8s10 3 10 8Z" fill="currentColor" opacity=".54"/>
-      <path d="M53 28h15m-15 9h10" stroke="currentColor" stroke-width="3" opacity=".7"/>`),
-    employeeVersions: illustration(`
-      <path d="M23 22v25a6 6 0 0 0 6 6h33" stroke="currentColor" stroke-width="2" opacity=".45"/>
-      <rect x="29" y="12" width="44" height="35" rx="5" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-opacity=".76" stroke-width="2"/>
-      <path d="M56 13h10v15l-5-3-5 3Z" fill="currentColor" opacity=".65"/>
-      <path d="M37 25h10m-10 10h22" stroke="currentColor" stroke-width="2.5" opacity=".66"/>`),
-    responsibilities: illustration(`
-      <rect x="27" y="14" width="42" height="40" rx="5" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-width="2" stroke-opacity=".76"/>
-      <rect x="38" y="10" width="20" height="8" rx="3" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
-      <path d="m34 29 3 3 5-6m-8 16 3 3 5-6M48 30h12m-12 13h10" stroke="currentColor" stroke-width="2.4" opacity=".75"/>`),
-    channels: illustration(`
-      <g fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-width="2" stroke-opacity=".76"><rect x="15" y="17" width="24" height="30" rx="5"/><rect x="57" y="17" width="24" height="30" rx="5"/></g>
-      <path d="m30 26-6 6 6 6m36-12 6 6-6 6M39 32h18" stroke="currentColor" stroke-width="2.5"/>
-      <circle cx="48" cy="32" r="3" fill="currentColor"/>`),
-    skills: illustration(skill),
-    skillAuthor: illustration(`${skill}
-      <circle cx="65" cy="45" r="10" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
-      <path d="M60 45h10m-5-5v10" stroke="currentColor" stroke-width="2.5"/>`),
-    documentsSearch: illustration(document + lens),
-    skillsSearch: illustration(skill + lens),
-    globalSearch: illustration(`
-      <rect x="17" y="15" width="56" height="33" rx="6" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-width="2" stroke-opacity=".76"/>
-      <path d="M26 25h23m-23 9h14" stroke="currentColor" stroke-width="3" opacity=".64"/>${lens}`),
-    trash: illustration(`
-      <path d="m29 23 2 26a4 4 0 0 0 4 4h26a4 4 0 0 0 4-4l2-26Z" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-width="2" stroke-opacity=".76"/>
-      <path d="M23 21h50m-32-1v-4a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4" stroke="currentColor" stroke-width="2.5"/>
-      <path d="M42 31v13m12-13v13" stroke="currentColor" stroke-width="2.6" opacity=".6"/>`),
+    missingAsset: card(file, marks.search),
+    employeeChoices: card(marks.person, marks.plus),
+    railEmployees: card(marks.person),
+    records: card(checklist),
+    documents: illustration(`<g transform="rotate(4 145 103)" stroke="${outline}">
+      <path d="M91 82a7 7 0 0 1 7-7h27l10 9h52a7 7 0 0 1 7 7v46H91Z" fill="${tint}" stroke-width="1.6"/>
+      <path d="M120 58h37l13 13v39h-50z" fill="${surface}" stroke-width="1.6"/>
+      <path d="M157 58v14h13m-41 9h28m-28 9h17" stroke-width="2" opacity=".50"/>
+      <path d="M93 99h101a6 6 0 0 1 6 7l-7 34a7 7 0 0 1-7 6h-83a7 7 0 0 1-7-6l-9-34a6 6 0 0 1 6-7Z" fill="${surface}" stroke-width="1.6"/>
+      <path d="M94 104h99l-7 35h-83Z" fill="${tint}" stroke="none" opacity=".72"/>
+      <path d="M132 123h24" stroke-width="2" opacity=".60"/>
+    </g>`),
+    archive: card(box),
+    employeeVersions: card(file, marks.clock),
+    responsibilities: card(checklist, marks.check),
+    channels: card('<path d="m12 10-6 6 6 6m8-12 6 6-6 6m-3-12-2 12"/>'),
+    skills: card(marks.spark),
+    skillAuthor: card(marks.spark, marks.plus),
+    documentsSearch: card(folder, marks.search),
+    skillsSearch: card(marks.spark, marks.search),
+    globalSearch: card('<path d="M5 8h22M5 16h17M5 24h13"/><circle cx="26" cy="24" r="2"/>', marks.search),
+    trash: card(bin),
+    automations: card(calendar, marks.clock),
+    mobileGuest: illustration(devices, marks.person),
+    devices: illustration(devices, marks.plus),
+    // Native screens use the same artwork without a web empty-state entry.
+    teams: card(team),
+    activity: card(checklist, marks.check),
+    desktopOffline: illustration(devices),
+    workspaceAccess: card(team, marks.lock),
   };
-
-  const devicePair = `
-    <rect x="14" y="16" width="49" height="31" rx="4" fill="currentColor" fill-opacity=".10" stroke="currentColor" stroke-width="2" stroke-opacity=".76"/>
-    <path d="M12 50h43m-25-7h14" stroke="currentColor" stroke-width="2.5" opacity=".65"/>
-    <rect x="57" y="20" width="23" height="34" rx="4" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
-    <rect x="60" y="24" width="17" height="23" rx="2" fill="currentColor" opacity=".14"/>
-    <path d="M66 50h5" stroke="currentColor" stroke-width="1.8" opacity=".7"/>`;
-  art.mobileGuest = illustration(`${devicePair}
-    <circle cx="37" cy="26" r="4.5" fill="currentColor" opacity=".78"/>
-    <path d="M28 38c0-4 4-7 9-7s9 3 9 7Z" fill="currentColor" opacity=".56"/>`);
-  art.devices = illustration(`${devicePair}
-    <path d="M24 26h20m-20 8h12" stroke="currentColor" stroke-width="2.5" opacity=".57"/>
-    <path d="M64 35h9m-4.5-4.5v9" stroke="currentColor" stroke-width="2"/>`);
-
-  // Draw on the overview's 96px grid so outlines stay legible at the displayed size.
-  art.automations = `<svg aria-hidden="true" focusable="false" viewBox="0 0 96 64" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M68 29.3A14 14 0 0 0 52.9 50H25a6 6 0 0 1-6-6V19a6 6 0 0 1 6-6h37a6 6 0 0 1 6 6Z" fill="currentColor" fill-opacity=".1"/>
-    <path d="M19 24v-5a6 6 0 0 1 6-6h37a6 6 0 0 1 6 6v5Z" fill="currentColor" fill-opacity=".14"/>
-    <path d="M52 50H25a6 6 0 0 1-6-6V19a6 6 0 0 1 6-6h37a6 6 0 0 1 6 6v10" stroke="currentColor" stroke-opacity=".74" stroke-width="2"/>
-    <path d="M31 10v6m25-6v6" stroke="currentColor" stroke-width="3"/>
-    <g fill="currentColor">
-      <rect x="27" y="29" width="7" height="6" rx="2" opacity=".78"/>
-      <rect x="39" y="30" width="6" height="4" rx="2" opacity=".38"/>
-      <rect x="27" y="39" width="6" height="4" rx="2" opacity=".38"/>
-      <rect x="39" y="39" width="6" height="4" rx="2" opacity=".38"/>
-    </g>
-    <circle cx="65" cy="43" r="11" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="2"/>
-    <path d="M65 37v6l4 3" stroke="currentColor" stroke-width="2"/>
-  </svg>`;
 
   const titles = {
     missingAsset: "未找到此资产",
@@ -121,5 +121,5 @@ window.RunTeamsEmptyStates = (() => {
   }
   function artwork(kind){return Object.hasOwn(art,kind)?art[kind]:'';}
   function register(entries){for(const [kind,value] of Object.entries(entries)){if(Object.hasOwn(titles,kind)||typeof value.title!=='string'||typeof value.art!=='string')throw Error('Invalid empty-state contribution: '+kind);titles[kind]=value.title;art[kind]=value.art;}}
-  return Object.freeze({markup,artwork,register});
+  return Object.freeze({markup,artwork,register,illustration,card,marks});
 })();

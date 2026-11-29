@@ -50,7 +50,10 @@ semantics when moved between owners.
 
 ## Empty and error illustrations
 
-Use the document empty state as the color reference. Shared artwork takes its
+Use the load-failure illustration as the visual reference for empty content.
+Share its layered cards, soft backdrop, and light outline. Give each state a
+subject that matches its content, with a small badge when it clarifies the
+state. Use the refresh symbol for reading failures. Shared artwork takes its
 main outline from `--avatar-blue` in light mode and `--text-primary` in dark
 mode. Dark secondary outlines use the primary color at 65% or 32% opacity.
 Fills use the active theme's surface and accent tokens. The same rules apply
