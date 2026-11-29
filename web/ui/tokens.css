@@ -473,11 +473,6 @@
   }
 }
 
-@container illustration (max-width: 112px) {
-  [data-rt-illustration] > [data-illustration-full] { display: none; }
-  [data-rt-illustration] > [data-illustration-compact] { display: inline; }
-}
-
 /* Set a neutral fallback for controls that use the browser focus outline. */
 :where(:focus:not(:focus-visible)) { outline: none; }
 :where(:focus-visible) { outline: 1px solid var(--control-focus); outline-offset: -1px; }

@@ -126,6 +126,10 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="rt-overview-art-aa" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceGraphic" stdDeviation=".62" result="smoothed"/>
+    <feComposite in="SourceGraphic" in2="smoothed" operator="arithmetic" k2=".58" k3=".42"/>
+  </filter>
   <symbol id="brand-mark" viewBox="0 0 64 64"><g fill="currentColor"><path d="M9 9H29V19H19V55H9Z M32 9H34C47 9 55 15 55 25C55 33.5 50 39 42 40L56 55H42L27 40H22V30H34C41 30 44 28.5 44 25C44 21.5 41 19 34 19H32Z" /></g></symbol>
   <symbol id="i-market-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.6l-5.7 3 1.1-6.4L2.8 9.7l6.4-.9z"/></symbol>
   <symbol id="i-market-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></symbol>

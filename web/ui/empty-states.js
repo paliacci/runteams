@@ -17,8 +17,9 @@ window.RunTeamsEmptyStates = (() => {
     info: '<path d="M16 9v8m0 5h.01"/>',
   });
 
-  function illustration(foreground, badge = '', compact) {
-    const scene = `<ellipse cx="140" cy="98" rx="94" ry="65" fill="var(--rt-illustration-halo)" opacity=".55"/>
+  function illustration(foreground, badge = '') {
+    return `<svg data-rt-illustration="" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="280" height="184" viewBox="0 0 280 184" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="140" cy="98" rx="94" ry="65" fill="var(--rt-illustration-halo)" opacity=".55"/>
       <ellipse cx="141" cy="166" rx="78" ry="5" fill="var(--rt-illustration-shadow)" opacity=".12"/>
       <g transform="rotate(-9 126 89)">
         <rect x="74" y="33" width="108" height="118" rx="10" fill="var(--rt-illustration-back)" stroke="${outline}" stroke-width="1.4"/>
@@ -30,13 +31,11 @@ window.RunTeamsEmptyStates = (() => {
       <g transform="translate(191 107)" stroke="${outline}" stroke-width="1.75">${badge}</g>` : ''}
       <path d="M53 92v10m-5-5h10M227 42v8m-4-4h8" stroke="${detail}" stroke-width="1.4" opacity=".48"/>
       <circle cx="230" cy="68" r="3" fill="${outline}" opacity=".30"/>
-      <circle cx="65" cy="130" r="2.5" fill="${outline}" opacity=".24"/>`;
-    const content = compact ? `<g data-illustration-full="">${scene}</g>
-      <g data-illustration-compact="" display="none" transform="scale(${280 / 96})">${compact}</g>` : scene;
-    return `<svg data-rt-illustration="" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="280" height="184" viewBox="0 0 280 184" fill="none" stroke-linecap="round" stroke-linejoin="round">${content}</svg>`;
+      <circle cx="65" cy="130" r="2.5" fill="${outline}" opacity=".24"/>
+    </svg>`;
   }
 
-  function card(motif, badge, compact) {
+  function card(motif, badge) {
     return illustration(`<g transform="rotate(5 146 101)">
       <rect x="86" y="45" width="115" height="111" rx="10" fill="${surface}" stroke="${outline}" stroke-width="1.6"/>
       <path d="M87 67h113" stroke="var(--rt-illustration-divider)"/>
@@ -45,28 +44,8 @@ window.RunTeamsEmptyStates = (() => {
       <rect x="98" y="78" width="41" height="41" rx="7" fill="${tint}"/>
       <g transform="translate(102.5 82.5)" stroke="${outline}" stroke-width="1.7">${motif}</g>
       <path d="M150 86h36m-36 10h26m-26 10h29M100 132h75m-75 10h58" stroke="${detail}" stroke-width="2.4" opacity=".32"/>
-    </g>`, badge, compact);
+    </g>`, badge);
   }
-
-  // At 96px, level edges and wider gaps keep the foreground readable.
-  const compactBackdrop = `
-    <ellipse cx="48" cy="32" rx="30" ry="21" fill="var(--rt-illustration-halo)" opacity=".40"/>
-    <ellipse cx="48" cy="53" rx="22" ry="2" fill="var(--rt-illustration-shadow)" opacity=".10"/>`;
-  const compactCalendar = `${compactBackdrop}
-    <rect x="28" y="13" width="42" height="33" rx="5" fill="${tint}" opacity=".60"/>
-    <rect x="22.5" y="17.5" width="43" height="33" rx="5" fill="${surface}" stroke="${outline}" stroke-opacity=".84"/>
-    <path d="M23 27.5h42" stroke="${detail}" opacity=".36"/>
-    <rect x="28" y="32" width="16" height="13" rx="3" fill="${tint}"/>
-    <path d="M31.5 36.5h9m-9 0v5h9v-5m-7 0v-2m5 2v-2M49.5 35.5h9m-9 5h5" stroke="${outline}" stroke-opacity=".80"/>
-    <circle cx="66.5" cy="42.5" r="8" fill="${tint}" stroke="${outline}" stroke-opacity=".84"/>
-    <path d="M66.5 38.5v4l2.5 1.5" stroke="${outline}" stroke-opacity=".84"/>`;
-  const compactDocuments = `${compactBackdrop}
-    <rect x="29" y="13" width="43" height="32" rx="5" fill="${tint}" opacity=".58"/>
-    <path d="M40.5 18.5h13l5 5v16h-18z" fill="${surface}" stroke="${outline}" stroke-opacity=".84"/>
-    <path d="M53.5 18.5v5h5m-14 4h8" stroke="${detail}" opacity=".50"/>
-    <path d="M25.5 30.5h13l3 3h24a3 3 0 0 1 3 3v10a4 4 0 0 1-4 4h-37a4 4 0 0 1-4-4v-13a3 3 0 0 1 2-3z" fill="${surface}" stroke="${outline}" stroke-opacity=".84"/>
-    <rect x="27" y="37" width="38" height="10" rx="2" fill="${tint}"/>
-    <path d="M42.5 42.5h8" stroke="${detail}" opacity=".54"/>`;
 
   const file = '<path d="M9 5h10l5 5v16H9zM19 5v6h5m-11 5h7m-7 5h5"/>';
   const folder = '<path d="M5 11h9l3 3h10l-3 11H7L5 11Zm3 0V7h8l3 3h5v4"/>';
@@ -96,7 +75,7 @@ window.RunTeamsEmptyStates = (() => {
       <path d="M93 99h101a6 6 0 0 1 6 7l-7 34a7 7 0 0 1-7 6h-83a7 7 0 0 1-7-6l-9-34a6 6 0 0 1 6-7Z" fill="${surface}" stroke-width="1.6"/>
       <path d="M94 104h99l-7 35h-83Z" fill="${tint}" stroke="none" opacity=".72"/>
       <path d="M132 123h24" stroke-width="2" opacity=".60"/>
-    </g>`, '', compactDocuments),
+    </g>`),
     archive: card(box),
     employeeVersions: card(file, marks.clock),
     responsibilities: card(checklist, marks.check),
@@ -107,7 +86,7 @@ window.RunTeamsEmptyStates = (() => {
     skillsSearch: card(marks.spark, marks.search),
     globalSearch: card('<path d="M5 8h22M5 16h17M5 24h13"/><circle cx="26" cy="24" r="2"/>', marks.search),
     trash: card(bin),
-    automations: card(calendar, marks.clock, compactCalendar),
+    automations: card(calendar, marks.clock),
     mobileGuest: illustration(devices, marks.person),
     devices: illustration(devices, marks.plus),
     // Native screens use the same artwork without a web empty-state entry.

@@ -61,7 +61,11 @@
 .overview-sk-title>.skeleton-block.i{height:12px}
 .route-sk-overview-control{width:14px;height:14px;border-radius:4px}
 .asset-overview .overview-section>.rt-empty-state{flex:none;gap:3px;padding:8px 12px 10px}
-.asset-overview .overview-section>.rt-empty-state .rt-empty-state-art{width:96px}
+.asset-overview .overview-section>.rt-empty-state .rt-empty-state-art{
+  width:96px;
+  /* Retain the original SVG detail while smoothing high-contrast edges at drawer size. */
+  filter:url(#rt-overview-art-aa);
+}
 .asset-overview .overview-section>.rt-empty-state .rt-empty-state-copy>b{font-size:12px;line-height:18px;font-weight:400;color:var(--text-secondary)}
 .asset-overview .overview-records{width:100%;margin:0;gap:0}
 .asset-overview .settings-section-bar + :is(.work-deliverable-list,.overview-activity-rows,.employee-automation-list),

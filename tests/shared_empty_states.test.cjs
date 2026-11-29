@@ -33,12 +33,6 @@ context.S.documentSources.device.loaded = false;
 context.S.documentsLoading = true;
 assert.match(context.docsListMarkup(), /skeleton/);
 assert.equal(context.RunTeamsEmptyStates.markup('unknown'), '');
-for (const kind of ['automations', 'documents']) {
-  const markup = context.RunTeamsEmptyStates.markup(kind);
-  assert.equal((markup.match(/<svg\b/g) || []).length, 1);
-  assert.match(markup, /data-illustration-full/);
-  assert.match(markup, /data-illustration-compact="" display="none"/);
-}
 assert.match(context.settingsChannelContents(), /modelChannel.listEmpty/);
 context.S.environmentLoading = true;
 assert.match(context.settingsChannelContents(), /role="status"/);
