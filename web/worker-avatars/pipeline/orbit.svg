@@ -1,10 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256">
-  <circle cx="50" cy="50" r="44" fill="#ece7f2"/>
-  <g stroke="#675888" stroke-linecap="round" stroke-linejoin="round">
-    <ellipse cx="50" cy="50" rx="30" ry="13" transform="rotate(-33 50 50)" fill="none" stroke-width="4"/>
-    <circle cx="50" cy="50" r="12" fill="#b4a2cc" stroke-width="2.5"/>
-    <path d="M42 58q22-9 35-26" fill="none" stroke-width="4"/>
-    <circle cx="72" cy="29" r="6" fill="#675888" stroke="none"/>
-    <circle cx="28" cy="70" r="4" fill="#675888" stroke="none"/>
+  <circle cx="50" cy="50" r="44" fill="#eceef0"/>
+  <g fill="#30353b" stroke="#30353b" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="50" cy="50" rx="28" ry="14" transform="rotate(-38 50 50)" fill="none" stroke-width="5"/>
+    <circle cx="50" cy="50" r="8.5" stroke="none"/>
+    <circle cx="70" cy="30" r="6.5" stroke="none"/>
   </g>
 </svg>
