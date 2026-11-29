@@ -53,19 +53,23 @@ semantics when moved between owners.
 Use the load-failure illustration as the visual reference for empty content.
 Share its layered cards, soft backdrop, and light outline. Give each state a
 subject that matches its content, with a small badge when it clarifies the
-state. Use the refresh symbol for reading failures. Shared artwork takes its
-main outline from `--avatar-blue` in light mode and `--text-primary` in dark
-mode. Dark secondary outlines use the primary color at 65% or 32% opacity.
-Fills use the active theme's surface and accent tokens. The same rules apply
-to explicit themes and system appearance.
+state. Use the refresh symbol for reading failures.
+
+Mark the SVG with `data-rt-illustration` and use the `--rt-illustration-*`
+paint roles from `tokens.css`. The palette uses the local surface and ink
+for contrast, and the workspace color sets the hue. Hosts can set
+`--illustration-seed`, `--illustration-surface` and `--illustration-ink`,
+or override individual roles with `--illustration-outline`,
+`--illustration-accent` and the other matching properties. Keep related
+artwork under the same palette to give it a consistent contrast and hue.
 
 Use `RunTeamsEmptyStates.markup` for a complete empty state or its `artwork`
 method when the host supplies the copy and actions. For reading failures, use
 `RunTeamsLoadFailure.markup`. Full-page and modal failures show artwork, and
 inline failures use a status icon. Pair a full-size illustration with a
 short title and any available actions. Inline failures can explain what
-happened to existing content. Native resources derived from shared
-artwork use the same shape and color roles.
+happened to existing content. The iOS artwork renderer uses the same
+SVG geometry and palette mixes, with colors resolved for its local appearance.
 
 ## Boundary checks
 

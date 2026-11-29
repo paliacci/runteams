@@ -110,18 +110,6 @@
     --line2: var(--border-strong);
   }
 
-  /* Bind SVG paints on the artwork itself so each illustration uses its region's ink and paper. */
-  :is(#rgBody[data-workspace-palette], [data-workspace-overlay-palette]) :is(.rt-empty-state-art, .rt-failure-art) {
-    --surface: color-mix(in srgb, var(--workspace-palette-seed) 18%, var(--workspace-palette-paper));
-    --avatar-blue: color-mix(in srgb, var(--workspace-palette-seed) 20%, var(--workspace-palette-ink));
-    --text-primary: var(--avatar-blue);
-    --surface-subtle: color-mix(in srgb, var(--avatar-blue) 10%, var(--surface));
-    --accent-subtle: color-mix(in srgb, var(--avatar-blue) 22%, var(--surface));
-    --editor-palette-bg-blue: color-mix(in srgb, var(--avatar-blue) 38%, var(--surface));
-    --border-default: color-mix(in srgb, var(--avatar-blue) 48%, var(--surface));
-    --border-control: color-mix(in srgb, var(--avatar-blue) 70%, var(--surface));
-  }
-
   #rgBody[data-workspace-palette] > #rgRail {
     --rail-active: var(--surface-hover);
     --library-row: var(--surface-selected);

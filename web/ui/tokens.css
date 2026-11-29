@@ -441,6 +441,22 @@
 }
 :root[data-theme="light"] { color-scheme: light; }
 
+/* Empty artwork and illustrated failures share the same palette. Resolve it
+   at the SVG so a drawer or detached overlay can supply its own workspace tone. */
+[data-rt-illustration] {
+  --rt-illustration-seed: var(--illustration-seed, var(--workspace-palette-seed, var(--avatar-blue)));
+  --rt-illustration-ground: var(--illustration-surface, var(--workspace-palette-paper, var(--surface)));
+  --rt-illustration-ink: var(--illustration-ink, var(--workspace-palette-ink, var(--text-primary)));
+  --rt-illustration-outline: var(--illustration-outline, color-mix(in srgb, var(--rt-illustration-seed) 40%, var(--rt-illustration-ink)));
+  --rt-illustration-detail: var(--illustration-detail, color-mix(in srgb, var(--rt-illustration-seed) 26%, var(--rt-illustration-ink)));
+  --rt-illustration-paper: var(--illustration-paper, color-mix(in srgb, var(--rt-illustration-seed) 3%, var(--rt-illustration-ground)));
+  --rt-illustration-back: var(--illustration-back, color-mix(in srgb, var(--rt-illustration-seed) 9%, var(--rt-illustration-ground)));
+  --rt-illustration-accent: var(--illustration-accent, color-mix(in srgb, var(--rt-illustration-seed) 24%, var(--rt-illustration-ground)));
+  --rt-illustration-halo: var(--illustration-halo, color-mix(in srgb, var(--rt-illustration-seed) 15%, var(--rt-illustration-ground)));
+  --rt-illustration-divider: var(--illustration-divider, color-mix(in srgb, var(--rt-illustration-ink) 17%, var(--rt-illustration-ground)));
+  --rt-illustration-shadow: var(--illustration-shadow, color-mix(in srgb, var(--rt-illustration-ink) 72%, var(--rt-illustration-ground)));
+}
+
 /* Set a neutral fallback for controls that use the browser focus outline. */
 :where(:focus:not(:focus-visible)) { outline: none; }
 :where(:focus-visible) { outline: 1px solid var(--control-focus); outline-offset: -1px; }

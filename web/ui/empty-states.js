@@ -1,8 +1,9 @@
 /* Shared card illustrations for empty content and unavailable assets. */
 window.RunTeamsEmptyStates = (() => {
-  const outline = 'var(--avatar-blue)';
-  const surface = 'var(--surface)';
-  const tint = 'var(--editor-palette-bg-blue)';
+  const outline = 'var(--rt-illustration-outline)';
+  const detail = 'var(--rt-illustration-detail)';
+  const surface = 'var(--rt-illustration-paper)';
+  const tint = 'var(--rt-illustration-accent)';
   const marks = Object.freeze({
     search: '<circle cx="14" cy="14" r="7"/><path d="m19 19 6 6"/>',
     plus: '<path d="M16 8v16M8 16h16"/>',
@@ -17,18 +18,18 @@ window.RunTeamsEmptyStates = (() => {
   });
 
   function illustration(foreground, badge = '') {
-    return `<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="280" height="184" viewBox="0 0 280 184" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <ellipse cx="140" cy="98" rx="94" ry="65" fill="var(--accent-subtle)" opacity=".55"/>
-      <ellipse cx="141" cy="166" rx="78" ry="5" fill="var(--border-control)" opacity=".12"/>
+    return `<svg data-rt-illustration="" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="280" height="184" viewBox="0 0 280 184" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="140" cy="98" rx="94" ry="65" fill="var(--rt-illustration-halo)" opacity=".55"/>
+      <ellipse cx="141" cy="166" rx="78" ry="5" fill="var(--rt-illustration-shadow)" opacity=".12"/>
       <g transform="rotate(-9 126 89)">
-        <rect x="74" y="33" width="108" height="118" rx="10" fill="var(--surface-subtle)" stroke="${outline}" stroke-width="1.4"/>
-        <path d="M88 50h23m-23 13h55M88 128h24" stroke="${outline}" stroke-width="2" opacity=".24"/>
+        <rect x="74" y="33" width="108" height="118" rx="10" fill="var(--rt-illustration-back)" stroke="${outline}" stroke-width="1.4"/>
+        <path d="M88 50h23m-23 13h55M88 128h24" stroke="${detail}" stroke-width="2" opacity=".26"/>
       </g>
       ${foreground}
       ${badge ? `<circle cx="207" cy="123" r="28" fill="${tint}" stroke="${outline}" stroke-width="1.5"/>
       <circle cx="207" cy="123" r="21" fill="${surface}"/>
       <g transform="translate(191 107)" stroke="${outline}" stroke-width="1.75">${badge}</g>` : ''}
-      <path d="M53 92v10m-5-5h10M227 42v8m-4-4h8" stroke="${outline}" stroke-width="1.4" opacity=".56"/>
+      <path d="M53 92v10m-5-5h10M227 42v8m-4-4h8" stroke="${detail}" stroke-width="1.4" opacity=".48"/>
       <circle cx="230" cy="68" r="3" fill="${outline}" opacity=".30"/>
       <circle cx="65" cy="130" r="2.5" fill="${outline}" opacity=".24"/>
     </svg>`;
@@ -37,12 +38,12 @@ window.RunTeamsEmptyStates = (() => {
   function card(motif, badge) {
     return illustration(`<g transform="rotate(5 146 101)">
       <rect x="86" y="45" width="115" height="111" rx="10" fill="${surface}" stroke="${outline}" stroke-width="1.6"/>
-      <path d="M87 67h113" stroke="var(--border-default)"/>
+      <path d="M87 67h113" stroke="var(--rt-illustration-divider)"/>
       <circle cx="98" cy="56" r="2" fill="${outline}" opacity=".46"/>
       <circle cx="106" cy="56" r="2" fill="${outline}" opacity=".25"/>
       <rect x="98" y="78" width="41" height="41" rx="7" fill="${tint}"/>
       <g transform="translate(102.5 82.5)" stroke="${outline}" stroke-width="1.7">${motif}</g>
-      <path d="M150 86h36m-36 10h26m-26 10h29M100 132h75m-75 10h58" stroke="${outline}" stroke-width="2.4" opacity=".32"/>
+      <path d="M150 86h36m-36 10h26m-26 10h29M100 132h75m-75 10h58" stroke="${detail}" stroke-width="2.4" opacity=".32"/>
     </g>`, badge);
   }
 
