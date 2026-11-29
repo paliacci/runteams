@@ -268,6 +268,7 @@
   }
 
   global.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintRegionalContrast);
+  new MutationObserver(paintRegionalContrast).observe(global.document.documentElement, {attributeFilter: ['data-theme']});
 
   function finishThemeColors(root) {
     // Commit palette changes in one paint while preserving layout and interaction motion.
