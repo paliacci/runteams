@@ -284,6 +284,15 @@ body.rail-resizing,body.detail-resizing{cursor:col-resize;user-select:none}.rail
 .worker-avatar-grid>.worker-avatar-upload-tile{display:grid;place-items:center;color:var(--faint);overflow:visible}
 .worker-avatar-grid>.worker-avatar-upload-tile:hover{color:var(--ink2);background:var(--panel)}
 .worker-avatar-grid>.worker-avatar-upload-tile::after{display:none}
+.pipeline-avatar-picker .worker-avatar-grid {
+  width: min(254px, calc(100vw - 46px));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.pipeline-avatar-picker .worker-avatar-grid > button {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
 .worker-avatar-upload-tile .i{width:18px;height:18px}
 .av.a1{background:linear-gradient(155deg,#847a6c,#6b6153)}.av.a2{background:linear-gradient(155deg,#4e8f84,#3c766c)}
 .av.a3{background:linear-gradient(155deg,#b3854e,#976b3a)}.av.a4{background:linear-gradient(155deg,#a0637f,#834f68)}

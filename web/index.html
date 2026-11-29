@@ -15,15 +15,15 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261021-contrast" />
 <!-- runteams-support-config -->
 
-<script src="/ui/locale-zh-cn.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members.standard-read-failure.composer-import.pipeline-avatars"></script>
-<script src="/ui/locale-en.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members.standard-read-failure.composer-import.pipeline-avatars"></script>
+<script src="/ui/locale-zh-cn.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members.standard-read-failure.composer-import.pipeline-avatars.pipeline-portraits"></script>
+<script src="/ui/locale-en.js?v=work-on-open.drawer-cleanup-20261120.2.activity-nav.activity-nav.delivery-type-actions.media-checks.2.pipeline-chat-toggle.knowledge-section.empty-add.unified-kb.2.kb-row-view.open-file.knowledge-origin.row-numbers.chunk-import.office-reader.example-attachments.locale-review.review-copy.automation-templates.pending-source-chats.asset-missing-1.missing-art-2.role-empty.placement.remove-step.drawer.team-members.standard-read-failure.composer-import.pipeline-avatars.pipeline-portraits"></script>
 <script src="/ui/locale.js?v=workspace-chrome-20261104.locale-review"></script>
 <script data-runteams-appearance>
 // Device appearance setting: apply before styles and the first rendered frame.
 (()=>{try{const theme=localStorage.getItem('runteams_device_theme');if(theme==='light'||theme==='dark')document.documentElement.dataset.theme=theme;const saved=JSON.parse(localStorage.getItem('runteams_device_display_v1')||'{}')||{},size=[12,13,14,16,18].includes(saved.interface_font_size)?saved.interface_font_size:14,code=[11,12,13,14,16,18].includes(saved.code_font_size)?saved.code_font_size:13;document.documentElement.style.setProperty('--interface-font-size',size+'px');document.documentElement.style.setProperty('--interface-font-scale',String(size/14));document.documentElement.style.setProperty('--code-font-size',code+'px');}catch(error){}})();
 </script>
 <link rel="stylesheet" href="/ui/tokens.css?v=conversation-status-only-20261026-1.card-indicator-colors" />
-<link rel="stylesheet" href="/runteams.css?v=pipeline-docked-layout-20261120.example-attachments.drawer-edge" />
+<link rel="stylesheet" href="/runteams.css?v=pipeline-docked-layout-20261120.example-attachments.drawer-edge.pipeline-portraits" />
 <link rel="stylesheet" href="/modules/employee.css?v=employee-mcp-work-20261024.work-authorization-20261105" />
 <link rel="stylesheet" href="/ui/document-reader.css?v=20261031-1" />
     <link rel="stylesheet" href="/vendor/resource-viewer.css?v=13" />
@@ -5113,7 +5113,7 @@ async function openWorkerAvatarPicker(event,assetTarget){
   }
   if(!anchor.isConnected||!workerAvatarTargetCurrent(target)){if(_workerAvatarTarget===target)closeWorkerAvatarPicker();return;}
   const identity=target.identity(),current=String(identity?.avatar||(assetTarget?'':DEFAULT_EMPLOYEE_AVATAR)),panel=doc.createElement('div');
-  panel.id='workerAvatarPicker';panel.className='worker-avatar-picker';panel.setAttribute('role','dialog');
+  panel.id='workerAvatarPicker';panel.className=pipeline?'worker-avatar-picker pipeline-avatar-picker':'worker-avatar-picker';panel.setAttribute('role','dialog');
   panel.setAttribute('aria-label',pipeline?'选择智能体团队图标':'选择员工头像');
   panel.dataset.appI18nAriaLabel=pipeline?'pipelineBoard.iconPicker':'employeeSettings.avatarPicker';
   panel.innerHTML=`<div class="worker-avatar-grid">${presets.map((item,index)=>{
