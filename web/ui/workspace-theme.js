@@ -10,6 +10,7 @@
   let contrastPhoto;
   let photoSeed;
   let paletteSeed;
+  let workspacePalette;
   let contrastObserver;
   let contrastRegions = [];
   let contrastLayout = '';
@@ -20,14 +21,19 @@
   const paletteTint = 0.42;
   const paletteProperties = ['--workspace-palette-tint', '--workspace-palette-seed', '--workspace-palette-ink',
     '--workspace-palette-paper', '--workspace-palette-scrim'];
-  const contrastSelectors = [
+  const artworkOnlySelector = '#rgRail, #rgMid';
+  const wallpaperFailureSelector = '#rgMid :is(.rail-assistant-input, .rail-assistant-scroll):has(> .rt-load-failure)';
+  const contrastSelector = [
     '#rgWorkspaceTabs .workspace-tab.on',
     ':is(#rgPipelineHead, .conversation-main) .conversation-panel-header',
     '#rgDrawer > .right-detail-drawer',
     '.conversation-main .conversation-scroll-shell:has(#conversation_scroll)',
-  ];
+    artworkOnlySelector,
+    wallpaperFailureSelector,
+  ].join(',');
+  const artworkSelector = [artworkOnlySelector, '.right-detail-drawer', '.conversation-scroll-shell', wallpaperFailureSelector].join(',');
   const regionalProperties = ['--workspace-local-ink', '--workspace-local-base', '--workspace-local-wash',
-    '--workspace-local-art-seed', '--workspace-local-art-paper', '--workspace-local-art-ink'];
+    '--workspace-artwork-backdrop', '--workspace-artwork-ink'];
   const readingProperties = ['--workspace-reading-wash', '--workspace-reading-start', '--workspace-reading-end', '--workspace-reading-top'];
   const black = [0, 0, 0];
   const white = [255, 255, 255];
@@ -70,8 +76,7 @@
     };
     const darkInk = tone(black, white);
     const lightInk = tone(white, black);
-    const {ink, paper, opacity} = darkInk.opacity <= lightInk.opacity ? darkInk : lightInk;
-    return [rgb(seed, paletteTint), rgb(seed), rgb(ink), rgb(paper), rgb(paper, opacity)];
+    return darkInk.opacity <= lightInk.opacity ? darkInk : lightInk;
   }
 
   function regionTone(pixels, seed) {
@@ -146,8 +151,7 @@
     return context ? averageColor(contrastPixels(context, photo, bounds, bounds, false)).map(Math.round) : null;
   }
 
-  function drawerArtworkColors(pixels, seed, wash, opacity) {
-    const backdrop = mix(averageColor(pixels), wash, opacity);
+  function artworkInk(backdrop, seed) {
     const artworkSeed = mix(backdrop, seed, 0.45);
     const paper = mix(mix(backdrop, artworkSeed, 0.12), white, 0.18);
     // Check the lightest and strongest SVG fills as well as the exposed backdrop.
@@ -160,9 +164,7 @@
     const light = mix(white, artworkSeed, 0.18);
     const tintedInk = score(dark) >= score(light) ? dark : light;
     const highContrastInk = score(black) >= score(white) ? black : white;
-    const ink = score(tintedInk) >= 3 ? tintedInk : highContrastInk;
-    return {'--workspace-local-art-seed': rgb(artworkSeed), '--workspace-local-art-paper': rgb(paper),
-      '--workspace-local-art-ink': rgb(ink)};
+    return score(tintedInk) >= 3 ? tintedInk : highContrastInk;
   }
 
   function readingSurface(region) {
@@ -172,6 +174,7 @@
 
   function clearRegion(region) {
     delete region.dataset.workspaceContrast;
+    delete region.dataset.workspaceArtwork;
     for (const name of regionalProperties) region.style.removeProperty(name);
     const surface = readingSurface(region);
     if (surface) for (const name of readingProperties) surface.style.removeProperty(name);
@@ -208,29 +211,44 @@
       if (box.width <= 0 || box.height <= 0) { clearRegion(region); return; }
       context.clearRect(0, 0, sample.width, sample.height);
       const pixels = contrastPixels(context, contrastPhoto, shell, box, dark);
-      const {ink, base, wash, opacity} = regionTone(pixels, paletteSeed);
-      const washColor = rgb(wash, opacity);
-      const colors = {'--workspace-local-ink': rgb(ink), '--workspace-local-base': rgb(base), '--workspace-local-wash': washColor};
-      if (region.matches('.right-detail-drawer')) Object.assign(colors, drawerArtworkColors(pixels, paletteSeed, wash, opacity));
-      const changed = Object.entries(colors).filter(([name, color]) => region.style.getPropertyValue(name) !== color);
-      if (changed.length) {
-        for (const [name, color] of changed) region.style.setProperty(name, color);
-        changedRegions.push(readingSurfaces[index] || region);
-      }
       const surface = readingSurfaces[index];
+      const colors = {};
+      const tone = region.matches(artworkOnlySelector) ? null : regionTone(pixels, paletteSeed);
+      if (tone) {
+        colors['--workspace-local-ink'] = rgb(tone.ink);
+        colors['--workspace-local-base'] = rgb(tone.base);
+        colors['--workspace-local-wash'] = rgb(tone.wash, tone.opacity);
+        region.dataset.workspaceContrast = tone.ink === white ? 'light-text' : 'dark-text';
+      }
       if (surface) {
-        surface.style.setProperty('--workspace-reading-wash', washColor);
+        surface.style.setProperty('--workspace-reading-wash', colors['--workspace-local-wash']);
         surface.style.setProperty('--workspace-reading-start', `${box.start}px`);
         surface.style.setProperty('--workspace-reading-end', `${box.end}px`);
         surface.style.setProperty('--workspace-reading-top', `${box.inset}px`);
       }
-      region.dataset.workspaceContrast = ink === white ? 'light-text' : 'dark-text';
+      if (region.matches(artworkSelector)) {
+        let backdrop = averageColor(pixels);
+        if (region.id === 'rgRail') {
+          backdrop = mix(mix(backdrop, paletteSeed, paletteTint), workspacePalette.paper, workspacePalette.opacity);
+        } else if (surface || region.matches('.right-detail-drawer, ' + wallpaperFailureSelector)) {
+          backdrop = mix(backdrop, tone.wash, tone.opacity);
+        }
+        backdrop = backdrop.map(Math.round);
+        colors['--workspace-artwork-backdrop'] = rgb(backdrop);
+        colors['--workspace-artwork-ink'] = rgb(artworkInk(backdrop, paletteSeed));
+        region.dataset.workspaceArtwork = '';
+      }
+      const changed = Object.entries(colors).filter(([name, color]) => region.style.getPropertyValue(name) !== color);
+      if (changed.length) {
+        for (const [name, color] of changed) region.style.setProperty(name, color);
+        changedRegions.push(surface || region);
+      }
     });
     changedRegions.forEach(finishThemeColors);
   }
 
   function syncContrastRegions(shell) {
-    const next = shell && contrastPhoto ? Array.from(shell.querySelectorAll(contrastSelectors.join(','))) : [];
+    const next = shell && contrastPhoto ? Array.from(shell.querySelectorAll(contrastSelector)) : [];
     if (next.length !== contrastRegions.length || next.some((region, i) => region !== contrastRegions[i])) {
       contrastObserver?.disconnect();
       contrastRegions.filter(region => !next.includes(region)).forEach(clearRegion);
@@ -263,8 +281,10 @@
 
   function paintPalette(shell, palette) {
     shell.toggleAttribute('data-workspace-palette', !!palette);
+    const colors = palette && [rgb(paletteSeed, paletteTint), rgb(paletteSeed), rgb(palette.ink),
+      rgb(palette.paper), rgb(palette.paper, palette.opacity)];
     paletteProperties.forEach((property, index) => {
-      if (palette) shell.style.setProperty(property, palette[index]);
+      if (colors) shell.style.setProperty(property, colors[index]);
       else shell.style.removeProperty(property);
     });
   }
@@ -350,7 +370,8 @@
       if (!alreadyApplied || !sameColor) {
         paletteSeed = parsePaletteSeed(color);
         if (!paletteSeed && contrastPhoto) paletteSeed = photoSeed ||= samplePhotoSeed(contrastPhoto);
-        paintPalette(shell, paletteSeed ? paletteForWorkspace(paletteSeed) : null);
+        workspacePalette = paletteSeed ? paletteForWorkspace(paletteSeed) : null;
+        paintPalette(shell, workspacePalette);
       }
       shell.dataset.workspaceTheme = 'asset';
       syncContrastRegions(shell.hasAttribute('data-workspace-palette') ? shell : null);
@@ -359,6 +380,7 @@
     }
     const previousTheme = shell.dataset.workspaceTheme;
     paletteSeed = null;
+    workspacePalette = null;
     syncContrastRegions(null);
     shell.style.removeProperty('--workspace-theme-photo');
     if (shell.hasAttribute('data-workspace-palette')) paintPalette(shell, null);

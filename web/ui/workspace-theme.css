@@ -135,7 +135,8 @@
   #rgBody[data-workspace-palette] :is(
     .conversation-panel-header[data-workspace-contrast],
     .right-detail-drawer[data-workspace-contrast],
-    .conversation-scroll-shell[data-workspace-contrast] .conversation-messages
+    .conversation-scroll-shell[data-workspace-contrast] .conversation-messages,
+    #rgMid :is(.rail-assistant-input, .rail-assistant-scroll)[data-workspace-contrast]
   ) {
     --text-primary: color-mix(in srgb, var(--workspace-local-ink) 96%, var(--workspace-palette-seed));
     --text-secondary: color-mix(in srgb, var(--workspace-local-ink) 90%, var(--workspace-palette-seed));
@@ -154,10 +155,40 @@
 
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer[data-workspace-contrast] {
     --workspace-drawer: var(--workspace-local-wash);
-    --illustration-seed: var(--workspace-local-art-seed);
-    --illustration-surface: var(--workspace-local-art-paper);
-    --illustration-ink: var(--workspace-local-art-ink);
-    --illustration-outline: var(--workspace-local-art-ink);
+  }
+
+  #rgBody[data-workspace-palette] #rgMid :is(.rail-assistant-input, .rail-assistant-scroll)[data-workspace-contrast] {
+    background-color: var(--workspace-local-wash);
+  }
+
+  #rgBody[data-workspace-palette] :is(.home-workspace:not(.source-pipeline-workspace), .environment-page) {
+    --workspace-artwork-backdrop: var(--panel);
+    --workspace-artwork-ink: initial;
+  }
+
+  #rgBody[data-workspace-palette] .source-pipeline-workspace .col-surface {
+    --workspace-artwork-column: color-mix(in srgb, var(--column-surface-bg) var(--workspace-column-opacity), var(--workspace-artwork-backdrop, var(--surface)));
+  }
+
+  #rgBody[data-workspace-palette] .source-pipeline-workspace .core-workflow-card {
+    --workspace-artwork-backdrop: color-mix(in srgb, var(--surface) 88%, var(--workspace-artwork-column, var(--surface)));
+    --workspace-artwork-ink: initial;
+  }
+
+  #rgBody[data-workspace-palette] .source-pipeline-workspace .core-workflow-card:is(:hover, :focus-visible, .sel, .menu-trigger-active) {
+    --workspace-artwork-backdrop: var(--column-hover-bg);
+  }
+
+  [data-workspace-overlay-palette] {
+    --workspace-artwork-backdrop: var(--surface);
+  }
+
+  #rgBody[data-workspace-palette] :is([data-workspace-artwork], .home-workspace:not(.source-pipeline-workspace), .environment-page, .source-pipeline-workspace .core-workflow-card),
+  [data-workspace-overlay-palette] {
+    --illustration-seed: color-mix(in srgb, var(--workspace-artwork-backdrop) 55%, var(--workspace-palette-seed));
+    --illustration-surface: color-mix(in srgb, color-mix(in srgb, var(--workspace-artwork-backdrop) 88%, var(--illustration-seed)) 82%, white);
+    --illustration-ink: var(--workspace-artwork-ink, color-mix(in srgb, light-dark(black, white) 82%, var(--illustration-seed)));
+    --illustration-outline: var(--illustration-ink);
   }
 
   #rgBody[data-workspace-palette] .source-pipeline-view-toggle {
@@ -177,7 +208,7 @@
     --action-on-primary: var(--workspace-local-base, light-dark(white, black));
   }
 
-  :is(#modalHost, #childModalHost)[data-workspace-overlay-palette] {
+  :is(#modalHost, #childModalHost, #railSearchHost)[data-workspace-overlay-palette] {
     --dialog-bg: var(--surface);
     --field-border-rest: var(--border-control);
     --accent: var(--action-primary);
