@@ -457,6 +457,22 @@
   --rt-illustration-shadow: var(--illustration-shadow, color-mix(in srgb, var(--rt-illustration-ink) 72%, var(--rt-illustration-ground)));
 }
 
+/* Compact slots need a screen-space stroke so a 280px drawing does not turn
+   into hairlines when used in an overview, narrow page or inline read state. */
+:where(.rt-empty-state-art, .rt-failure-art) {
+  container: illustration / inline-size;
+}
+
+@container illustration (max-width: 176px) {
+  [data-rt-illustration] {
+    shape-rendering: geometricPrecision;
+  }
+  [data-rt-illustration] :where(path, rect, circle, ellipse) {
+    vector-effect: non-scaling-stroke;
+    stroke-width: 1px;
+  }
+}
+
 /* Set a neutral fallback for controls that use the browser focus outline. */
 :where(:focus:not(:focus-visible)) { outline: none; }
 :where(:focus-visible) { outline: 1px solid var(--control-focus); outline-offset: -1px; }

@@ -63,6 +63,10 @@ or override individual roles with `--illustration-outline`,
 `--illustration-accent` and the other matching properties. Keep related
 artwork under the same palette to give it a consistent contrast and hue.
 
+Check artwork at its rendered size. The shared artwork slots keep a
+screen-space stroke in compact layouts so angled edges stay readable on both
+standard and high-density displays.
+
 Use `RunTeamsEmptyStates.markup` for a complete empty state or its `artwork`
 method when the host supplies the copy and actions. For reading failures, use
 `RunTeamsLoadFailure.markup`. Full-page and modal failures show artwork, and
