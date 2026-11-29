@@ -10,7 +10,7 @@ from runteams_core.agents.tools import agent_tool_registry
 from runteams_core.application.local_application import LocalApplication
 from runteams_core.pipelines import source_pipeline_workspace, source_pipeline_settings
 from runteams_core.foundation.contracts import ContractError, normalize_pipeline_definition
-from runteams_core.pipelines.pipeline_avatars import preset_items, prepare_picture
+from runteams_core.pipelines.pipeline_avatars import image_src, preset_items, prepare_picture
 from runteams_core.storage import device_data, product_store
 
 
@@ -64,9 +64,10 @@ def check_creation(directory):
             last = edit(updated['revision'])
             self.assertEqual(last['pipeline']['positions'], graph['positions'])
             presets = preset_items()
-            self.assertTrue(presets)
+            self.assertEqual([item['id'] for item in presets], ['flow', 'loop', 'hub', 'layers'])
             self.assertTrue(all(item['avatar'].startswith('preset:pipeline:') for item in presets))
             self.assertEqual(len({item['asset_avatar'] for item in presets}), len(presets))
+            self.assertEqual(image_src({'avatar': 'preset:pipeline:branch'}), '/worker-avatars/pipeline/branch.svg')
             flow = presets[0]
             icon = source_pipeline_settings.edit(core, {'reference': reference, 'base_revision': last['revision'],
                 'operation_id': str(uuid.uuid4()), 'avatar': flow['avatar']})

@@ -9,12 +9,12 @@ from runteams_core.foundation.resources import root as resource_root
 
 PREFIX = 'preset:pipeline:'
 PRESETS = (
-    ('flow', 'Folded ribbon'), ('branch', 'Fan'), ('merge', 'Interlock'), ('loop', 'Loop'),
-    ('steps', 'Steps'), ('queue', 'Offset'), ('relay', 'Wings'), ('hub', 'Petals'),
-    ('layers', 'Stack'), ('grid', 'Tiles'), ('orbit', 'Orbit'), ('lanes', 'Parallel'),
-    ('compass', 'Folded diamond'), ('assembly', 'Weave'),
+    ('flow', 'Folded ribbon'), ('loop', 'Loop'), ('hub', 'Petals'), ('layers', 'Stack'),
 )
-PRESET_IDS = frozenset(key for key, _ in PRESETS)
+# Earlier source packages can still reference presets outside the picker.
+PRESET_IDS = frozenset(key for key, _ in PRESETS) | {
+    'branch', 'merge', 'steps', 'queue', 'relay', 'grid', 'orbit', 'lanes', 'compass', 'assembly',
+}
 
 
 def preset_src(reference):
@@ -22,7 +22,7 @@ def preset_src(reference):
     return f'/worker-avatars/pipeline/{key}.svg' if reference.startswith(PREFIX) and key in PRESET_IDS else ''
 
 
-@lru_cache(maxsize=len(PRESETS))
+@lru_cache(maxsize=len(PRESET_IDS))
 def _preset_picture(reference):
     src = preset_src(reference)
     if not src:
