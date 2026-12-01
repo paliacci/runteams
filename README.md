@@ -5,22 +5,20 @@
   </picture>
 </h1>
 
-<h3 align="center">Turn your AI agents into a working team.</h3>
+<h3 align="center">Give your AI agents repeatable work</h3>
 
 <p align="center">
-  Give Codex CLI and Claude Code defined roles, connect their work in pipelines,<br>
-  and keep conversations and documents in a workspace on your computer.
+  Connect Codex CLI or Claude Code. Give agents reusable roles, hand work between them,<br>
+  and review their results in a workspace on your computer.
 </p>
 
 <p align="center">
-  <a href="#run-locally"><strong>Run locally</strong></a> ·
-  <a href="sdk/README.md">Explore the SDK</a> ·
-  <a href="https://runteams.ai/">RunTeams website</a>
+  <a href="#run-locally"><strong>Run Local from source</strong></a> ·
+  <a href="https://runteams.ai/download">Download the Mac beta</a> ·
+  <a href="sdk/README.md">Explore the SDK</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/paliacci/runteams/actions/workflows/core.yml"><img alt="Core build and install checks" src="https://github.com/paliacci/runteams/actions/workflows/core.yml/badge.svg?branch=main"></a>
-</p>
+This repository contains **RunTeams Local**, the free desktop workspace you can run from source without a RunTeams account. Its source is public. The SDK runtime, view, and UI libraries are open source under Apache 2.0.
 
 ![RunTeams Local workspace showing a sample launch brief with a workflow and a review checklist](docs/images/local-workspace.png)
 
@@ -34,7 +32,7 @@ Imagine preparing a release brief every week. A researcher collects the changes,
 - **Connect roles in a pipeline.** Pass work between steps and review results before they move on.
 - **Keep the work together.** Return to the conversations, documents, and work records behind a result in your local library.
 
-This repository contains **RunTeams Local**, the free, account-free edition, along with the shared UI and SDK. RunTeams saves your workspace on your computer. Your configured CLI and model provider handle model requests.
+RunTeams saves the workspace on your computer. Your configured CLI and model provider handle model requests.
 
 ## Run locally
 
@@ -52,6 +50,14 @@ RunTeams opens at `http://127.0.0.1:8792`. Open the model channels section in Se
 
 RunTeams stores your library separately from the installation. Use `--data-dir /absolute/path/to/library` to choose a different library. Reinstall the package after editing the source. To build the standalone macOS app for Apple silicon, see the [desktop build guide](docs/releasing.md).
 
+## Choose how to start
+
+| | RunTeams Local | Official desktop app |
+| --- | --- | --- |
+| Get it | [Build and run from this repository](#run-locally) | [Download the Apple silicon Mac beta](https://runteams.ai/download) |
+| Access | Free to run without a RunTeams account | Sign in with a RunTeams account to use the official app and marketplace |
+| Work | Create employees and pipelines, and review conversations and results in your local library | Run employees and Agent Teams on your computer, including assets from the marketplace |
+
 ## Build with RunTeams
 
 Use the SDK to add tools and interactive work views with MCP Apps, or package an employee or pipeline as a reusable project. The [SDK guide](sdk/README.md) explains the runtime and UI libraries. The [authoring guide](runteams_creator_dev/MCP_AUTHORING.md) covers checking, building, previewing, and packaging a project locally.
@@ -59,6 +65,10 @@ Use the SDK to add tools and interactive work views with MCP Apps, or package an
 - [Architecture](docs/architecture.md) and [core module map](docs/core-domains.md) for navigating the source.
 - [Development guide](docs/development.md) and [tool inventory](tooling/commands.json) for running checks and preparing the SDK.
 - [Contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md) for working with the project.
+
+See the [build and install checks](https://github.com/paliacci/runteams/actions/workflows/core.yml) for platform-specific status.
+
+Ask a question or share feedback in [GitHub Discussions](https://github.com/paliacci/runteams/discussions). Report a reproducible problem in [Issues](https://github.com/paliacci/runteams/issues/new/choose).
 
 ## License
 
